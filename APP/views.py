@@ -58,7 +58,7 @@ def hallazgos_def(cfg):
          "obsoleto=1"),
         ("duplicados", "Equipos duplicados", "El mismo equipo aparece más de una vez en una aplicación, o la misma serie tiene dos nombres.", "advertencia",
          "duplicado=1"),
-        ("fuera-inventario", "Fuera de inventario", "Aparecen en alguna herramienta pero no en Active Directory ni en vCenter.", "advertencia",
+        ("fuera-inventario", "Fuera de inventario", "Aparecen en alguna herramienta pero no en Active Directory ni en vCenter. No incluye los equipos fuera de dominio (por ejemplo FACTURACION), que por diseño solo están en SentinelOne o Patch Manager.", "advertencia",
          "fuera_inventario=1"),
         ("ad-deshabilitado-activo", "Deshabilitados en AD que siguen activos", "Cuenta deshabilitada, pero el equipo sigue en SentinelOne o Patch Manager.", "advertencia",
          "ad_estado='Deshabilitado' AND (en_s1=1 OR en_patch=1)"),

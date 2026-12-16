@@ -112,7 +112,7 @@ check(q("SELECT parque FROM equipos WHERE clave='DEMO00009X-OLD'") == 0, "el obs
 check(q("SELECT obsoleto FROM equipos WHERE clave='SRVDEMO01'") == 0, "las VMs no se agrupan por serie")
 check(q("SELECT faltantes FROM equipos WHERE clave='DEMO00020X-F'") is None, "al obsoleto no se le exigen controles")
 check(views.listar_equipos(con, db.cargar_config(), h="sin-edr", q="DEMO00020X-F")[0] == 0, "el obsoleto no figura como sin EDR")
-check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 15, "15 fuera de inventario (incluye 10 de otro dominio)")
+check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 4, "4 fuera de inventario (los de otro dominio no cuentan)")
 check(q("SELECT categoria FROM equipos WHERE clave='SWCORE01'") == "Sin clasificar", "switch sin clasificar")
 check(q("SELECT categoria FROM equipos WHERE clave='FISDEMO1'") == "Servidor", "servidor físico")
 check(q("SELECT backup FROM equipos WHERE clave='FISDEMO1'") == "No evaluado", "backup no se evalúa en físicos")
@@ -208,6 +208,8 @@ except ImportError:
 # 4a) parque y licencias
 check(q("SELECT dominio FROM equipos WHERE clave='FISDEMO1'") == "DEMO", "dominio desde la OU de AD")
 check(q("SELECT en_dominio FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION es fuera de dominio")
+check(q("SELECT fuera_inventario FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION no es fuera de inventario")
+check(q("SELECT parque FROM equipos WHERE clave='FACDEMO01'") == 1 and q("SELECT faltantes FROM equipos WHERE clave='FACDEMO01'") in (None, ""), "FACTURACION en parque, cubierto con S1 + Patch")
 check(q("SELECT dominio FROM equipos WHERE clave='PC-INVITADO-01'") == "WORKGROUP", "workgroup")
 check(q("SELECT parque FROM equipos WHERE clave='SWCORE01'") == 0, "red fuera del parque")
 check(q("SELECT so_familia FROM equipos WHERE clave='SRVDEMO05'") == "Linux Red Hat", "familia Linux")

@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.13.0 (16/12/2026)
+## Versión actual: 0.13.1 (16/12/2026)
+- 0.13.1: los equipos fuera de dominio (por ejemplo FACTURACION), que por diseño solo están en SentinelOne o Patch Manager, ya no se marcan como "Fuera de inventario". Siguen en el parque y se les exige EDR y parches.
 - 0.13.0: columna **OU (AD)** en Equipos, detalle y CSV; la búsqueda encuentra por OU. Equipos en una **OU de "sin asignar"** (`ou_sin_uso` en config.json, sin distinguir mayúsculas, espacios ni guiones bajos) quedan fuera del parque: no piden licencia de SentinelOne ni de Patch Manager y no son brecha. Si tienen agente, la licencia cuenta como recuperable. Hallazgos "En OU sin asignar con agente instalado" y "Equipos en OU sin asignar", indicador en Parque y paso propio en "¿Cómo se llega a estos números?".
 - 0.12.3: el recuadro de licencias separa los Linux **confirmados** (informados por un agente, vCenter o AD) de los **deducidos por la OU**, con link a la lista para verificarlos. En "Por sistema operativo" los deducidos tienen su propia fila.
 - 0.12.2: el sistema operativo deducido por la OU se muestra como deducción, no como dato: "≈ Linux (deducido por la OU)" en cursiva con aclaración, y en el detalle "Sistema operativo no confirmado: AD no lo informa y se deduce por la OU (…)".

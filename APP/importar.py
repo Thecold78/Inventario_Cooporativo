@@ -746,7 +746,7 @@ def reconstruir_equipos(con, cfg):
             edr, parches, alerta, backup, ad_estado, ultimo,
             int(bool(dups)), "; ".join(dict.fromkeys(dups)) or None,
             ", ".join(faltan) or None, "; ".join(problemas) or None,
-            int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
+            int("ad" not in f and "vcenter" not in f and not (dominio and not en_dominio)), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
