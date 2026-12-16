@@ -8,7 +8,7 @@
   --adv: #fbb315; --adv-tx: #8a5a00; --adv-bg: #fff6e0;
   --serio: #f18a59; --serio-tx: #a2461b; --serio-bg: #fdeee6;
   --crit: #dc3c3d; --crit-tx: #b42526; --crit-bg: #fcebeb;
-  --na: #b9bec6;
+  --na: #b9bec6; --nc: #8ea6c4; --nc-bg: #eaf0f7; --nc-tx: #3d5a80;
   --sombra: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
 }
 @media (prefers-color-scheme: dark) {
@@ -19,7 +19,7 @@
     --acento: #338ced; --acento-suave: #16273c;
     --lado: #111; --lado-tx: #b5b5b5; --lado-act: #1f2a38;
     --ok-tx: #4fd165; --ok-bg: #12301a; --adv-tx: #fbc54d; --adv-bg: #352a0c;
-    --serio-tx: #f5a47e; --serio-bg: #3a2216; --crit-tx: #f08283; --crit-bg: #3a1818; --na: #555;
+    --serio-tx: #f5a47e; --serio-bg: #3a2216; --crit-tx: #f08283; --crit-bg: #3a1818; --na: #555; --nc: #5f7ea6; --nc-bg: #1b2533; --nc-tx: #9fb6d6;
     --sombra: none;
   }
 }
@@ -76,7 +76,7 @@ h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; }
 .barra > span:first-child { border-radius: 4px 0 0 4px; }
 .barra > span:last-child { border-radius: 0 4px 4px 0; }
 .barra > span:only-child { border-radius: 4px; }
-.s-ok { background: var(--ok); } .s-prob { background: var(--adv); } .s-falta { background: var(--crit); }
+.s-ok { background: var(--ok); } .s-nc { background: var(--nc); } .s-prob { background: var(--adv); } .s-falta { background: var(--crit); }
 .cob-fila .pct { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .leyenda { display: flex; gap: 16px; font-size: 12px; color: var(--tx2); margin: 4px 0 14px; flex-wrap: wrap; }
 .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
@@ -104,10 +104,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ic.prob { background: var(--adv-bg); color: var(--adv-tx); }
 .ic.falta { background: var(--crit-bg); color: var(--crit-tx); }
 .ic.na { color: var(--tx3); }
+.ic.nc { background: var(--nc-bg); color: var(--nc-tx); }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .chip.ok { background: var(--ok-bg); color: var(--ok-tx); }
 .chip.prob { background: var(--adv-bg); color: var(--adv-tx); }
 .chip.falta { background: var(--crit-bg); color: var(--crit-tx); }
+.chip.nc { background: var(--nc-bg); color: var(--nc-tx); }
 .chip.na { background: var(--sup2); color: var(--tx2); border: 1px solid var(--borde); }
 .tag { font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--sup2); border: 1px solid var(--borde); color: var(--tx2); white-space: nowrap; }
 .tag.dup { background: var(--serio-bg); color: var(--serio-tx); border-color: transparent; }

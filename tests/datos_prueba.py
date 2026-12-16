@@ -76,6 +76,10 @@ def generar(raw):
                       "OS according to the VMware Tools": s["so"], "SMBIOS UUID": fmt_uuid(s["uuid"]), "Annotation": "Servidor de prueba",
                       "Job BKP": "JOB_DEMO" if random.random() > .2 else ""})
     filas.append({"VM": "PLANTILLA_W2022", "Template": "True", "SRM Placeholder": "False", "Powerstate": "poweredOff"})
+    filas.append({"VM": "VCSADEMO", "Powerstate": "poweredOn", "Template": "False", "SRM Placeholder": "False",   # appliance
+                  "DNS Name": "vcsademo.demo.local", "Primary IP Address": "192.168.50.200", "Cluster": "CLUSTER_DEMO",
+                  "OS according to the VMware Tools": "VMware Photon OS (64-bit)",
+                  "SMBIOS UUID": "4211aaaa-bbbb-cccc-dddd-eeeeffff0001"})
     escribir("Vcenter - copia.csv", enc, filas, bom=True)
 
     # Active Directory (sólo Windows)
@@ -146,6 +150,10 @@ def generar(raw):
             filas.append({"sitealias": "Local site demo", "host_state": "UP" if random.random() > .06 else "DOWN",
                           "host": s["n"].lower() + ".demo.local", "num_services_ok": random.randint(1, 12),
                           "num_services_warn": 0, "num_services_unknown": 0, "num_services_crit": random.choice([0, 0, 0, 1]), "num_services_pending": 0})
+    for i in range(2):   # el mismo host repetido (una fila por alerta)
+        filas.append({"sitealias": "Local site demo", "host_state": "UP", "host": "srvdemo01.demo.local",
+                      "num_services_ok": 5, "num_services_crit": 2})
+    filas.append({"sitealias": "Local site demo", "host_state": "UP", "host": "vcsademo.demo.local", "num_services_ok": 4})
     for sw in ["swcore01", "swcore02", "fwdemo01"]:
         filas.append({"sitealias": "Local site demo", "host_state": "UP", "host": sw + ".demo.local", "num_services_ok": 3})
     escribir("nagios - copia.csv", enc, filas)

@@ -18,16 +18,17 @@
 <div class="grilla g2">
   <div class="tarjeta">
     <h2>Cobertura por control</h2>
-    <p class="nota">Porcentaje de equipos cubiertos sobre los que deberían estarlo. El backup se evalúa sólo en VMs.</p>
-    <div class="leyenda"><span><i class="s-ok"></i>✔ Cubierto</span><span><i class="s-prob"></i>! Con problema</span><span><i class="s-falta"></i>✘ Sin cobertura</span></div>
+    <p class="nota">Porcentaje de equipos cubiertos sobre los que deberían estarlo. EDR y parches: sólo Windows (Linux va aparte, appliances no aplica). El backup se evalúa sólo en VMs.</p>
+    <div class="leyenda"><span><i class="s-ok"></i>✔ Cubierto</span><span><i class="s-prob"></i>! Con problema</span><span><i class="s-falta"></i>✘ Sin cobertura</span><span><i class="s-nc"></i>◌ No contemplado (Linux)</span></div>
     {% for c in cob %}
-    <div class="cob-cat"><h3>{{ 'Servidores' if c.categoria=='Servidor' else 'Estaciones' }}</h3>
+    <div class="cob-cat"><h3>{{ {'Servidor':'Servidores','Estación':'Estaciones','Linux':'Linux · fuera del alcance actual (informativo)'}[c.categoria] }}</h3>
       {% for f in c.filas %}
       <div class="cob-fila">
         <div class="nom"><b>{{ f.control }}</b><small>{{ f.app }}</small></div>
         <div class="barra">
           {% if f.ok %}<span class="s-ok" style="width:{{ f.pok_exacto }}%" data-tip="{{ f.control }} · Cubiertos: {{ f.ok }} de {{ f.tot }}"></span>{% endif %}
           {% if f.prob %}<span class="s-prob" style="width:{{ f.pprob }}%" data-tip="{{ f.control }} · Con problema: {{ f.prob }} de {{ f.tot }}"></span>{% endif %}
+          {% if f.nc %}<a class="s-nc" style="width:{{ f.pnc }}%;display:block;height:100%" href="/equipos?h=linux-no-contemplado" data-tip="{{ f.control }} · No contemplado: {{ f.nc }} de {{ f.tot }} (a cubrir)"></a>{% endif %}
           {% if f.falta %}<a class="s-falta" style="width:{{ f.pfalta }}%;display:block;height:100%" href="/equipos?cat={{ c.categoria }}&h={{ {'EDR':'sin-edr','Parches':'sin-parches','Alerta':'srv-sin-alerta','Backup':'vm-sin-backup'}[f.control] }}" data-tip="{{ f.control }} · Sin cobertura: {{ f.falta }} de {{ f.tot }} (clic para ver)"></a>{% endif %}
         </div>
         <div class="pct">{{ f.pok }}%</div>

@@ -22,6 +22,7 @@ import db  # noqa: E402
 import importar  # noqa: E402
 import views  # noqa: E402
 import cruce  # noqa: E402
+import json  # noqa: E402
 
 ok = 0
 
@@ -89,7 +90,7 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 271, "271 equipos consolidados")
+check(q("SELECT COUNT(*) FROM equipos") == 272, "272 equipos consolidados")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
@@ -110,7 +111,25 @@ check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 15, "15 fuer
 check(q("SELECT categoria FROM equipos WHERE clave='SWCORE01'") == "Sin clasificar", "switch sin clasificar")
 check(q("SELECT categoria FROM equipos WHERE clave='FISDEMO1'") == "Servidor", "servidor físico")
 check(q("SELECT backup FROM equipos WHERE clave='FISDEMO1'") == "No evaluado", "backup no se evalúa en físicos")
-check(q("SELECT COUNT(*) FROM equipos WHERE backup='Falta'") == 12, "12 VMs sin backup")
+check(q("SELECT COUNT(*) FROM equipos WHERE backup='Falta'") == 13, "13 VMs sin backup")
+
+# 2b) alcance: Windows = brecha, Linux = no contemplado, appliance = no aplica
+lin = con.execute("SELECT * FROM equipos WHERE so_familia LIKE 'Linux%' AND en_patch=0 AND parque=1 LIMIT 1").fetchone()
+check(lin["parches"] == "No contemplado" and "Parches" in (lin["a_cubrir"] or ""), "Linux sin parches: no contemplado")
+check("Parches" not in (lin["faltantes"] or ""), "Linux sin parches no es brecha")
+app_ = con.execute("SELECT * FROM equipos WHERE clave='VCSADEMO'").fetchone()
+check(app_["edr"] == "No aplica" and app_["parches"] == "No aplica", "appliance: EDR y parches no aplican")
+check(app_["categoria"] == "Servidor" and app_["alerta"] == "OK", "al appliance se le sigue exigiendo alerta")
+check(app_["a_cubrir"] is None, "appliance no queda 'a cubrir'")
+win = con.execute("SELECT * FROM equipos WHERE so_familia LIKE 'Windows%' AND en_s1=0 AND parque=1 AND obsoleto=0 LIMIT 1").fetchone()
+check(win["edr"] == "Falta" and "EDR" in win["faltantes"], "Windows sin SentinelOne: brecha")
+check(q("SELECT COUNT(*) FROM equipos WHERE edr IN ('Falta','Desinstalado') AND so_familia NOT LIKE 'Windows%' AND so_familia != 'Sin dato'") == 0,
+      "sólo Windows queda como brecha de EDR")
+# Nagios con filas repetidas por host
+n1 = con.execute("SELECT * FROM registros WHERE fuente='nagios' AND clave='SRVDEMO01'").fetchall()
+check(len(n1) == 1, "Nagios: un registro por host aunque se repita")
+check(json.loads(n1[0]["detalle"]).get("Filas en la bajada") == "3", "cuenta las filas repetidas")
+check("Nagios" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO01'") or ""), "repetido en Nagios no es duplicado")
 
 # 3) VMs apagadas: sólo se les exige backup
 apagadas = con.execute("SELECT * FROM equipos WHERE vm_estado='Apagada'").fetchall()
@@ -126,9 +145,11 @@ check([e["vm_encendido"] for e in ap_ord] == sorted(e["vm_encendido"] for e in a
 # 4) pantallas (consultas y plantillas)
 cfg = db.cargar_config()
 h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
-check(h["vm-apagada"] == 2 and h["duplicados"] == 4 and h["vm-sin-backup"] == 12, "hallazgos")
+check(h["vm-apagada"] == 2 and h["duplicados"] == 4 and h["vm-sin-backup"] == 13, "hallazgos")
 check(views.kpis(con)["apagadas"] == 2, "KPI apagadas")
-check(len(views.cobertura(con, cfg)) == 2, "cobertura servidores y estaciones")
+cob = views.cobertura(con, cfg)
+check([c["categoria"] for c in cob] == ["Servidor", "Estación", "Linux"], "cobertura servidores, estaciones y Linux aparte")
+check(h["linux-no-contemplado"] >= 1, "hallazgo Linux no contemplado")
 total, filas, _ = views.listar_equipos(con, cfg, h="vm-apagada")
 check(total == 2, "filtro por hallazgo")
 eq, regs = views.detalle_equipo(con, "SRVDEMO12")
@@ -184,7 +205,7 @@ check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "fil
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 271, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 272, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")

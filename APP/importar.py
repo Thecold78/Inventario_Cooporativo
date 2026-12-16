@@ -338,15 +338,35 @@ def p_patch(filas, cfg):
 
 
 def p_nagios(filas, cfg):
-    out = []
+    """Un registro por host. Si la bajada trae una fila por alerta, se agrupan:
+    estado = el peor informado, servicios = el máximo informado."""
+    por_host = {}
+    peor = {"DOWN": 3, "UNREACHABLE": 2, "UNREACH": 2, "UP": 1}
     for f in filas:
-        n = lambda k: limpio(campo(f, k)) or "0"  # noqa
-        out.append(reg("nagios", campo(f, "host"),
-                       estado=limpio(campo(f, "host_state")),
-                       grupo=limpio(campo(f, "sitealias")),
-                       detalle={"Servicios OK": n("num_services_ok"), "Warning": n("num_services_warn"),
-                                "Unknown": n("num_services_unknown"), "Críticos": n("num_services_crit"),
-                                "Pendientes": n("num_services_pending")}))
+        host = limpio(campo(f, "host"))
+        if not host:
+            continue
+        k = host.lower()
+        est = limpio(campo(f, "host_state"))
+        d = por_host.setdefault(k, {"host": host, "estado": est, "grupo": limpio(campo(f, "sitealias")), "filas": 0,
+                                    "srv": {}})
+        d["filas"] += 1
+        if peor.get((est or "").upper(), 0) > peor.get((d["estado"] or "").upper(), 0):
+            d["estado"] = est
+        for col, nom in (("num_services_ok", "Servicios OK"), ("num_services_warn", "Warning"),
+                         ("num_services_unknown", "Unknown"), ("num_services_crit", "Críticos"),
+                         ("num_services_pending", "Pendientes")):
+            try:
+                v = int(float(limpio(campo(f, col)) or 0))
+            except ValueError:
+                v = 0
+            d["srv"][nom] = max(d["srv"].get(nom, 0), v)
+    out = []
+    for d in por_host.values():
+        det = {k: str(v) for k, v in d["srv"].items()}
+        if d["filas"] > 1:
+            det["Filas en la bajada"] = str(d["filas"])
+        out.append(reg("nagios", d["host"], estado=d["estado"], grupo=d["grupo"], detalle=det))
     return out
 
 
@@ -562,6 +582,21 @@ def reconstruir_equipos(con, cfg):
         else:
             backup = "Falta" if not cfg.get("backup_solo_virtuales", True) else "No evaluado"
 
+        # Alcance de EDR y parches: Windows = obligatorio; Linux = no contemplado hoy (a cubrir);
+        # appliances / otros sistemas = no aplica. Una VM sin sistema informado se toma como appliance.
+        fam = so_familia(so)
+        if fam.startswith("Linux"):
+            alcance = "linux"
+        elif fam in ("Otro", "VMware ESXi") or (fam == "Sin dato" and (virtual or cat == "Sin clasificar")):
+            alcance = "otro"
+        else:
+            alcance = "windows"
+        if alcance != "windows":
+            if edr == "Falta":
+                edr = "No contemplado" if alcance == "linux" else "No aplica"
+            if parches == "Falta":
+                parches = "No contemplado" if alcance == "linux" else "No aplica"
+        a_cubrir = [c for c, e in (("EDR", edr), ("Parches", parches)) if e == "No contemplado"]
         estados = {"EDR": edr, "Parches": parches, "Alerta": alerta, "Backup": backup}
         faltan, problemas = [], []
         vm_estado = next((r["estado"] for r in f.get("vcenter", []) if r["estado"]), None)
@@ -575,7 +610,7 @@ def reconstruir_equipos(con, cfg):
             e = estados[c]
             if e == "Falta":
                 faltan.append(c)
-            elif e not in ("OK", "No evaluado"):
+            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica"):
                 problemas.append(f"{c}: {e}")
 
         if "ad" not in f:
@@ -618,8 +653,8 @@ def reconstruir_equipos(con, cfg):
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
-                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?)""", (
+                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -627,7 +662,8 @@ def reconstruir_equipos(con, cfg):
             ", ".join(faltan) or None, "; ".join(problemas) or None,
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
-            int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido))
+            int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
+            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados else None))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
@@ -649,13 +685,16 @@ def serie_fisica(clave, regs):
 def recalcular_si_hace_falta(con, cfg=None):
     """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
     los equipos con los registros ya importados, sin volver a leer raw."""
-    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL OR (en_vcenter=1 AND vm_encendido IS NULL AND vm_estado IS NULL)").fetchone()[0]
+    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL").fetchone()[0]
+    if db.COLUMNAS_AGREGADAS and con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]:
+        n += 1
     if not n:
         return False
     cfg = cfg or db.cargar_config()
     resolver_claves(con)
     reconstruir_equipos(con, cfg)
     con.commit()
+    db.COLUMNAS_AGREGADAS.clear()
     return True
 
 

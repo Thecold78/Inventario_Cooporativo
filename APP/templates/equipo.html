@@ -5,15 +5,16 @@
 <div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% if eq.vm_encendido %} · último encendido {{ eq.vm_encendido|fecha }} (hace {{ eq.vm_encendido|dias }} días){% elif eq.vm_estado %} · último encendido: sin dato{% endif %}{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}<br>Dominio: <b>{{ eq.dominio or 'sin dominio' }}</b> ({{ 'propio' if eq.en_dominio else 'fuera de dominio' }}) · {{ 'En el parque activo' if eq.parque else 'Fuera del parque' }} · {{ eq.so_familia }}</div></div></div>
 <div class="controles">
   {% for nombre, col, app in controles %}{% set e = eq[col] %}
-  <div class="kpi"><div class="et">{{ nombre }} · {{ app }}</div><div style="margin-top:6px"><span class="chip {{ clase(e) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(e)] }} {{ e }}</span></div></div>
+  <div class="kpi"><div class="et">{{ nombre }} · {{ app }}</div><div style="margin-top:6px"><span class="chip {{ clase(e) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[clase(e)] }} {{ e }}</span></div></div>
   {% endfor %}
-  <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
+  <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
 </div>
-{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores %}
+{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores or eq.a_cubrir %}
 <div class="tarjeta" style="margin-bottom:16px"><h2>Observaciones</h2>
 <ul style="margin:6px 0 0;padding-left:18px">
 {% if eq.faltantes %}<li>Le falta: <b>{{ eq.faltantes }}</b></li>{% endif %}
 {% if eq.problemas %}<li>Problemas: {{ eq.problemas }}</li>{% endif %}
+{% if eq.a_cubrir %}<li>Linux: <b>{{ eq.a_cubrir }}</b> hoy no contemplado en la licencia (a cubrir, no es una brecha).</li>{% endif %}
 {% if eq.obsoleto %}<li><b>Equipo reinstalado:</b> este registro es viejo. El vigente es <a href="/equipo/{{ eq.vigente|urlencode }}">{{ eq.vigente }}</a>. No conecta hace <b>{{ eq.dias_sin_conexion if eq.dias_sin_conexion is not none else '?' }} días</b> y ocupa licencia: quitarlo de las aplicaciones donde figura (abajo).</li>
 {% elif eq.duplicado %}<li>Duplicado: {{ eq.dup_detalle }}</li>{% endif %}
 {% if eq.anteriores %}<li>Nombres anteriores de este equipo que siguen cargados: {% for a in eq.anteriores.split(', ') %}<a href="/equipo/{{ a|urlencode }}">{{ a }}</a>{{ ', ' if not loop.last }}{% endfor %}</li>{% endif %}

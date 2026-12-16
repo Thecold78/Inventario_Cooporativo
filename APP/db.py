@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -87,7 +87,8 @@ CREATE TABLE IF NOT EXISTS equipos (
     vigente TEXT,                 -- nombre vigente de ese equipo
     dias_sin_conexion INTEGER,    -- días desde la última conexión del registro viejo
     anteriores TEXT,              -- en el vigente: nombres viejos que siguen cargados
-    vm_encendido TEXT             -- último encendido de la VM (columna PowerOn de vCenter)
+    vm_encendido TEXT,            -- último encendido de la VM (columna PowerOn de vCenter)
+    a_cubrir TEXT                 -- Linux: controles no contemplados hoy (EDR, Parches)
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -105,7 +106,8 @@ CREATE TABLE IF NOT EXISTS importaciones (
 NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "INTEGER"),
                    ("activo", "INTEGER"), ("parque", "INTEGER"), ("so_familia", "TEXT"),
                    ("obsoleto", "INTEGER"), ("vigente", "TEXT"), ("dias_sin_conexion", "INTEGER"), ("anteriores", "TEXT"),
-                   ("vm_encendido", "TEXT")]
+                   ("vm_encendido", "TEXT"), ("a_cubrir", "TEXT")]
+COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 
 def cargar_config() -> dict:
@@ -127,4 +129,5 @@ def conectar() -> sqlite3.Connection:
     for col, tipo in NUEVAS_COLUMNAS:   # base creada con una versión anterior
         if col not in cols:
             con.execute(f"ALTER TABLE equipos ADD COLUMN {col} {tipo}")
+            COLUMNAS_AGREGADAS.add(col)
     return con

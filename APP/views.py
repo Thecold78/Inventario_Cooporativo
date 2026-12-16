@@ -11,6 +11,7 @@ CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manage
 
 OK = {"OK", "Activo", "Encendida"}
 NEUTRO = {"No evaluado", "No aplica"}
+NO_CONTEMPLADO = {"No contemplado"}
 FALTA = {"Falta", "No está"}
 
 
@@ -21,6 +22,8 @@ def clase_estado(e):
         return "falta"
     if e in NEUTRO:
         return "na"
+    if e in NO_CONTEMPLADO:
+        return "nc"
     return "prob"
 
 
@@ -57,6 +60,8 @@ def hallazgos_def(cfg):
          "vm_estado IN ('Apagada','Suspendida')"),
         ("ad-inactivo", "Cuentas de equipo inactivas en AD", f"Habilitadas, sin inicio de sesión hace más de {dad} días.", "info",
          "ad_estado='Inactivo'"),
+        ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
+         "a_cubrir IS NOT NULL AND parque=1"),
         ("sin-clasificar", "Equipos sin clasificar", "No se pudo saber si son servidores o estaciones (sin sistema operativo en ninguna fuente).", "info",
          "categoria='Sin clasificar'"),
     ]
@@ -112,6 +117,19 @@ def cobertura(con, cfg):
                               "pok_exacto": 100 * ok / tot})
         if filas:
             out.append({"categoria": cat, "filas": filas})
+    # Linux: avance de lo no contemplado (no baja la cobertura de arriba)
+    filas = []
+    for nombre, col, app in CONTROLES[:2]:
+        tot = con.execute("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%'").fetchone()[0]
+        ok = con.execute(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%' AND {col}='OK'").fetchone()[0]
+        prob = con.execute(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%' AND {col} NOT IN ('OK','No contemplado')").fetchone()[0]
+        nc = tot - ok - prob
+        if tot:
+            filas.append({"control": nombre, "app": app, "ok": ok, "prob": prob, "falta": 0, "nc": nc, "tot": tot,
+                          "pok": round(100 * ok / tot), "pok_exacto": 100 * ok / tot, "pprob": 100 * prob / tot,
+                          "pfalta": 0, "pnc": 100 * nc / tot})
+    if filas:
+        out.append({"categoria": "Linux", "filas": filas})
     return out
 
 
