@@ -119,7 +119,7 @@ def equipo(request: Request, clave: str):
             return RedirectResponse("/equipos")
         return render(request, "equipo.html", ctx(
             request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-            excs=exc.listar(con, clave), opciones=exc.CONTROLES))
+            excs=exc.listar(con, clave), opciones=exc.CONTROLES, hist=exc.historial(con, clave)))
     finally:
         con.close()
 
@@ -158,7 +158,7 @@ async def quitar_excepcion(request: Request, exc_id: int):
     f = await leer_form(request)
     con = db.conectar()
     try:
-        exc.quitar(con, exc_id)
+        exc.quitar(con, exc_id, f.get("motivo", ""), f.get("responsable", ""))
         imp.recalcular(con)
     finally:
         con.close()
@@ -167,12 +167,31 @@ async def quitar_excepcion(request: Request, exc_id: int):
 
 
 @app.get("/excepciones", response_class=HTMLResponse)
-def ver_excepciones(request: Request):
+def ver_excepciones(request: Request, q: str = ""):
     con = db.conectar()
     try:
-        return render(request, "excepciones.html", ctx(request, con, pagina="excepciones", filas=exc.listar(con)))
+        return render(request, "excepciones.html", ctx(request, con, pagina="excepciones", filas=exc.listar(con),
+                                                       hist=exc.historial(con, q=q), q=q,
+                                                       dias_hist=db.cargar_config().get("dias_historial", 90)))
     finally:
         con.close()
+
+
+@app.get("/historial.csv")
+def historial_csv(q: str = ""):
+    con = db.conectar()
+    try:
+        filas = exc.historial(con, q=q)
+    finally:
+        con.close()
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    cols = ["fecha", "clave", "control", "descripcion", "accion", "motivo", "responsable", "detalle"]
+    w.writerow(cols)
+    for r in filas:
+        w.writerow([r[c] for c in cols])
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=historial_estados.csv"})
 
 
 @app.get("/parque", response_class=HTMLResponse)

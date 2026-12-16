@@ -3,12 +3,23 @@
 {% block contenido %}
 <div class="cab"><div><h1>Estados declarados</h1><div class="sub">Lo que infraestructura declaró para cada equipo: controles que no corresponden o equipos dados de baja. Se guarda sólo en esta PC (no se sube a GitHub). Para declarar uno nuevo, abrí el equipo y usá "Estado declarado".</div></div></div>
 <div class="tabla-wrap"><table>
+<tr><th colspan="7" style="font-size:12.5px">Vigentes</th></tr>
 <tr><th>Equipo</th><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
 {% for x in filas %}<tr>
 <td><a href="/equipo/{{ x.clave|urlencode }}"><b>{{ x.clave }}</b></a>{% if not x.figura %}<br><small style="color:var(--tx3)">ya no figura en las bajadas</small>{% endif %}</td>
 <td><span class="chip na">⊘ {{ x.descripcion }}</span>{% if not x.vigente %} <span class="chip prob">vencido</span>{% endif %}</td>
 <td>{{ x.motivo or '—' }}</td><td>{{ x.responsable or '—' }}</td><td>{{ x.creada|fecha }}</td><td>{{ x.vence or 'sin vencimiento' }}</td>
-<td><form method="post" action="/excepcion/{{ x.id }}/quitar"><input type="hidden" name="volver" value="/excepciones"><button class="btn sec">Quitar</button></form></td>
+<td><form method="post" action="/excepcion/{{ x.id }}/quitar" class="filtros" style="margin:0;flex-wrap:nowrap"><input type="hidden" name="volver" value="/excepciones"><input name="motivo" placeholder="Motivo (opcional)" style="width:150px"><input name="responsable" placeholder="Quién" style="width:90px"><button class="btn sec">Quitar</button></form></td>
 </tr>{% else %}<tr><td colspan="7" class="vacio">Todavía no hay estados declarados.</td></tr>{% endfor %}
+</table></div>
+<div class="cab" style="margin-top:26px"><div><h2 style="font-size:17px">Historial de movimientos</h2><div class="sub">Últimos {{ dias_hist }} días: lo más viejo se borra solo. Declarado, actualizado, quitado o vencido.</div></div>
+<a class="btn sec" href="/historial.csv?q={{ q|urlencode }}">Exportar historial (CSV)</a></div>
+<form class="filtros" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Buscar equipo, motivo o responsable"><button class="btn">Buscar</button>{% if q %}<a href="/excepciones">Limpiar</a>{% endif %}</form>
+<div class="tabla-wrap" style="max-height:520px"><table>
+<tr><th>Fecha</th><th>Equipo</th><th>Movimiento</th><th>Estado</th><th>Motivo</th><th>Responsable</th></tr>
+{% for h in hist %}<tr><td>{{ h.fecha|fecha }}</td><td><a href="/equipo/{{ h.clave|urlencode }}">{{ h.clave }}</a></td>
+<td><span class="chip {{ 'na' if h.accion in ('Declarado','Actualizado') else ('prob' if h.accion == 'Vencido' else 'ok') }}">{{ h.accion }}</span></td>
+<td>{{ h.descripcion }}</td><td>{{ h.motivo or '—' }}{% if h.detalle %} <small style="color:var(--tx3)">({{ h.detalle }})</small>{% endif %}</td><td>{{ h.responsable or '—' }}</td></tr>
+{% else %}<tr><td colspan="6" class="vacio">Sin movimientos en los últimos {{ dias_hist }} días.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

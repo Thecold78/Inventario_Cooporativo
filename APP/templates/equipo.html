@@ -27,14 +27,17 @@
 <p class="nota">Si un control no corresponde a este equipo (por ejemplo, no requiere monitoreo) o el equipo está dado de baja, declaralo acá. Deja de contar como brecha y se respeta en cada importación. Se guarda sólo en esta PC.</p>
 {% if excs %}<table style="margin-bottom:12px"><tr><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
 {% for x in excs %}<tr><td><span class="chip na">⊘ {{ x.descripcion }}</span>{% if not x.vigente %} <span class="chip prob">vencido</span>{% endif %}</td><td>{{ x.motivo or '—' }}</td><td>{{ x.responsable or '—' }}</td><td>{{ x.creada|fecha }}</td><td>{{ x.vence or 'sin vencimiento' }}</td>
-<td><form method="post" action="/excepcion/{{ x.id }}/quitar"><input type="hidden" name="volver" value="/equipo/{{ eq.clave|urlencode }}"><button class="btn sec">Quitar</button></form></td></tr>{% endfor %}</table>{% endif %}
+<td><form method="post" action="/excepcion/{{ x.id }}/quitar" class="filtros" style="margin:0;flex-wrap:nowrap"><input type="hidden" name="volver" value="/equipo/{{ eq.clave|urlencode }}"><input name="motivo" placeholder="Motivo (opcional)" style="width:150px"><input name="responsable" placeholder="Quién" style="width:90px"><button class="btn sec">Quitar</button></form></td></tr>{% endfor %}</table>{% endif %}
 <form class="filtros" method="post" action="/equipo/{{ eq.clave|urlencode }}/excepcion" style="margin:0">
   <select name="control">{% for k, v in opciones.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
   <input name="motivo" placeholder="Motivo (ej. equipo de laboratorio)" style="min-width:260px">
   <input name="responsable" placeholder="Responsable">
   <label style="color:var(--tx2);font-size:13px">Vence <input type="date" name="vence"></label>
   <button class="btn">Declarar</button>
-</form></div>
+</form>
+{% if hist %}<h3 style="font-size:13px;margin:16px 0 6px;color:var(--tx2)">Historial de este equipo (últimos 90 días)</h3>
+<table>{% for h in hist %}<tr><td style="width:130px">{{ h.fecha|fecha }}</td><td style="width:110px"><span class="chip {{ 'na' if h.accion in ('Declarado','Actualizado') else ('prob' if h.accion == 'Vencido' else 'ok') }}">{{ h.accion }}</span></td><td>{{ h.descripcion }}</td><td style="color:var(--tx2)">{{ h.motivo or '' }}{% if h.detalle %} · {{ h.detalle }}{% endif %}</td><td style="color:var(--tx2)">{{ h.responsable or '' }}</td></tr>{% endfor %}</table>{% endif %}
+</div>
 <h2 style="margin:6px 0 10px">Lo que dice cada aplicación</h2>
 {% for r in regs %}
 <div class="tarjeta fuente"><h3>{{ r.app }} <span class="tag">{{ r.nombre }}</span>{% if r.clave_origen != r.clave %}<span class="tag" data-tip="El nombre no coincide; se unió por {{ 'UUID de la VM' if r.uuid else 'nombre de VM en vCenter' }}">unido por {{ 'UUID' if r.uuid else 'nombre de VM' }}</span>{% endif %}{% if r.estado %}<span class="chip {{ clase(r.estado) if r.estado not in ('Habilitado','UP','Encendida') else 'ok' }}">{{ r.estado }}</span>{% endif %}</h3>

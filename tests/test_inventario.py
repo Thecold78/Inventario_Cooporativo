@@ -173,7 +173,7 @@ try:
                                             esp=cfg["controles_esperados"], esp_ap=cfg["controles_vm_apagada"],
                                             hall=views.hallazgos_def(cfg), qs="")
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-                                           excs=[], opciones=exc.CONTROLES)
+                                           excs=[], opciones=exc.CONTROLES, hist=[])
     env.get_template("hallazgos.html").render(**base, pagina="hallazgos", hall=views.hallazgos(con, cfg))
     ok += 1
 except ImportError:
@@ -216,9 +216,9 @@ txt = "\n".join(cruce.resumen_texto(con))
 check("DEMO0" not in txt and "SRVDEMO" not in txt, "el resumen no muestra nombres de equipos")
 try:
     env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
-    env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con))
+    env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-                                           excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES)
+                                           excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con))
     env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic)
     ok += 1
 except NameError:
@@ -245,10 +245,19 @@ ayer = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
 exc.agregar(con, srv_sin, "Alerta", "vencida", vence=ayer)
 importar.recalcular(con)
 check(q(f"SELECT alerta FROM equipos WHERE clave='{srv_sin}'") == "Falta", "excepción vencida deja de aplicar")
+check(not any(x["control"] == "Alerta" and x["clave"] == srv_sin for x in exc.listar(con)), "la vencida se quita sola")
 for x in exc.listar(con):
-    exc.quitar(con, x["id"])
+    exc.quitar(con, x["id"], "apareció", "Juan")
 importar.recalcular(con)
 check(views.parque(con, cfg)[0]["parque"] == p_antes and not exc.listar(con), "quitar excepciones vuelve todo atrás")
+acc = [h["accion"] for h in exc.historial(con, srv_sin)]
+check(acc == ["Vencido", "Actualizado", "Declarado"], f"historial del equipo: {acc}")
+hb = exc.historial(con, pc)
+check([h["accion"] for h in hb] == ["Quitado", "Declarado"] and hb[0]["motivo"] == "apareció" and hb[0]["responsable"] == "Juan",
+      "historial de la baja con motivo y responsable al quitar")
+con.execute("UPDATE historial SET fecha='2020-01-01 00:00' WHERE clave=?", (pc,))
+con.commit()
+check(exc.historial(con, pc) == [], "el historial de más de 90 días se borra solo")
 # las excepciones sobreviven a una reimportación
 exc.agregar(con, srv_sin, "Alerta", "laboratorio")
 con.close()
