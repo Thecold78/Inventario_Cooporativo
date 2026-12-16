@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Importar{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Importar bajadas</h1><div class="sub">Carpeta: <code>{{ raw }}</code> (se lee también en subcarpetas)</div></div>
+<form method="post" action="/importar"><button class="btn">Importar ahora</button></form></div>
+<div class="grilla g2">
+<div class="tarjeta"><h2>Archivos en raw</h2><p class="nota">Cada archivo se reconoce por sus columnas, no por el nombre. Si hay dos de la misma aplicación, se usa el más reciente.</p>
+<table><tr><th>Archivo</th><th>Aplicación detectada</th><th class="num">Filas</th></tr>
+{% for a in archivos %}<tr><td>{{ a.nombre }}{% if a.nombre.split('/')[-1].split('\\')[-1] in pendientes %} <span class="chip prob">nuevo</span>{% endif %}</td>
+<td>{% if a.fuente %}<span class="chip ok">✔ {{ a.fuente }}</span>{% else %}<span class="chip falta" data-tip="{{ a.aviso }}">✘ no reconocido</span>{% endif %}</td><td class="num">{{ a.filas }}</td></tr>
+{% else %}<tr><td colspan="3" class="vacio">La carpeta raw está vacía.</td></tr>{% endfor %}</table></div>
+<div class="tarjeta"><h2>Resultado de la última importación</h2>
+{% if log %}<pre class="log">{{ log|join('\n') }}</pre>{% else %}<p class="nota">Todavía no se importó nada en esta sesión.</p>{% endif %}
+<p class="nota">Antes de cada importación se guarda una copia de la base (<code>inventario.bak</code>). Si un archivo no trae filas válidas, se conservan los datos anteriores de esa aplicación.</p></div>
+</div>
+{% endblock %}

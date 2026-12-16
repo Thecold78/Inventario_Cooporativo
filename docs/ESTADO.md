@@ -1,0 +1,32 @@
+# Inventario Cooporativo - Estado del proyecto (15/12/2026)
+
+App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
+
+## Versión actual: 0.2.0 (15/12/2026)
+
+## Fuentes (se reconocen por columnas, no por nombre de archivo)
+| Fuente | Rol | Columnas que la identifican | Nombre que se usa |
+| --- | --- | --- | --- |
+| Active Directory | Inventario de dominio | Name, OperatingSystem, Enabled | Name |
+| vCenter (RVTools) | Virtualización | VM, Powerstate, DNS Name | DNS Name (si falta, VM) |
+| SentinelOne | EDR | Endpoint Name, Agent UUID | Endpoint Name |
+| Patch Manager | Parches | Nombre del equipo, Estado del agente | Nombre del equipo |
+| Nagios | Alertas | host, host_state | host (FQDN) |
+| Veeam ONE "Protected VMs" (xlsx, tal cual) | Backup | secciones Protected / Unprotected | VM Name |
+
+## Reglas
+- Clave del equipo: nombre en mayúsculas, sin dominio ni prefijo `DOMINIO\`.
+- SentinelOne ↔ vCenter por UUID de BIOS (`VMware-42 01 ce …` = `SMBIOS UUID 4201ce…`). Veeam ↔ vCenter por nombre de VM.
+- Se excluyen plantillas y placeholders SRM de vCenter. Se ignoran LEEME/README/diagnostico en raw.
+- Exigido (`config.json`): Servidor → EDR, Parches, Alerta, Backup (backup sólo en VMs); Estación → EDR, Parches.
+- VM apagada o suspendida: sólo se le exige backup (`controles_vm_apagada`).
+- Agente sin contacto > 30 días; cuenta de AD inactiva > 90 días.
+- Duplicado: más de un registro en la misma aplicación, o la misma serie física con dos nombres.
+- Fuera de inventario: no está en AD ni en vCenter.
+
+## Primera carga real (15/12/2026)
+6 bajadas reconocidas; 2591 equipos consolidados.
+
+## Pendiente
+1. Revisar con datos reales "Fuera de inventario" y "Sin clasificar" (2591 equipos parece alto: confirmar si son dispositivos de red de Nagios o nombres que no cruzan).
+2. Backup de servidores físicos: el reporte de Veeam cubre sólo VMs.

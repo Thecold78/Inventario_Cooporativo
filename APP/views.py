@@ -1,0 +1,188 @@
+"""Inventario Cooporativo - consultas que alimentan las pantallas."""
+import json
+from datetime import datetime
+
+import db
+
+PRENDIDA = "COALESCE(vm_estado,'') NOT IN ('Apagada','Suspendida')"
+
+CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manager"),
+             ("Alerta", "alerta", "Nagios"), ("Backup", "backup", "Veeam")]
+
+OK = {"OK", "Activo", "Encendida"}
+NEUTRO = {"No evaluado", "No aplica"}
+FALTA = {"Falta", "No está"}
+
+
+def clase_estado(e):
+    if e in OK:
+        return "ok"
+    if e in FALTA or e is None:
+        return "falta"
+    if e in NEUTRO:
+        return "na"
+    return "prob"
+
+
+def hallazgos_def(cfg):
+    d, dad = cfg["dias_sin_contacto"], cfg["dias_ad_inactivo"]
+    usuarios = "categoria IN ('Servidor','Estación')"
+    pr = " AND " + PRENDIDA
+    return [
+        ("srv-sin-alerta", "Servidores sin monitoreo", "No figuran en Nagios: si se caen, nadie se entera.", "critico",
+         "categoria='Servidor' AND alerta='Falta'" + pr),
+        ("vm-sin-backup", "VMs sin backup", "Están en vCenter pero no tienen job en Veeam, o Veeam las informa sin backup.", "critico",
+         "backup='Falta'"),
+        ("sin-edr", "Equipos sin SentinelOne", "Servidores y estaciones sin agente EDR o con el agente desinstalado.", "critico",
+         f"edr IN ('Falta','Desinstalado') AND {usuarios}" + pr),
+        ("backup-problema", "Backup fallido o fuera de RPO", "El último job falló o el último punto de restauración es viejo.", "serio",
+         "backup IN ('Fallido','Desactualizado')"),
+        ("monitor-caido", "Hosts caídos en Nagios", "Nagios los informa DOWN o inalcanzables.", "serio",
+         "alerta IN ('Caído','Inalcanzable')" + pr),
+        ("edr-problema", "SentinelOne sin contacto o aislado", f"El agente no reporta hace más de {d} días o está aislado de la red.", "serio",
+         "edr IN ('Sin contacto','Aislado')" + pr),
+        ("sin-parches", "Equipos sin agente de parches", "Servidores y estaciones que no están en Patch Manager.", "serio",
+         f"parches='Falta' AND {usuarios}" + pr),
+        ("parches-problema", "Agente de parches con error o sin contacto", f"Agente mal instalado o sin contacto hace más de {d} días.", "advertencia",
+         "parches IN ('Agente con error','Sin contacto')" + pr),
+        ("duplicados", "Equipos duplicados", "El mismo equipo aparece más de una vez en una aplicación, o la misma serie tiene dos nombres.", "advertencia",
+         "duplicado=1"),
+        ("fuera-inventario", "Fuera de inventario", "Aparecen en alguna herramienta pero no en Active Directory ni en vCenter.", "advertencia",
+         "fuera_inventario=1"),
+        ("ad-deshabilitado-activo", "Deshabilitados en AD que siguen activos", "Cuenta deshabilitada, pero el equipo sigue en SentinelOne o Patch Manager.", "advertencia",
+         "ad_estado='Deshabilitado' AND (en_s1=1 OR en_patch=1)"),
+        ("vm-apagada", "VMs apagadas o suspendidas", "Apagadas en vCenter: sólo se les exige backup. Revisar si siguen haciendo falta o se pueden dar de baja.", "info",
+         "vm_estado IN ('Apagada','Suspendida')"),
+        ("ad-inactivo", "Cuentas de equipo inactivas en AD", f"Habilitadas, sin inicio de sesión hace más de {dad} días.", "info",
+         "ad_estado='Inactivo'"),
+        ("sin-clasificar", "Equipos sin clasificar", "No se pudo saber si son servidores o estaciones (sin sistema operativo en ninguna fuente).", "info",
+         "categoria='Sin clasificar'"),
+    ]
+
+
+def hallazgos(con, cfg):
+    out = []
+    for hid, titulo, desc, sev, where in hallazgos_def(cfg):
+        n = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {where}").fetchone()[0]
+        out.append({"id": hid, "titulo": titulo, "desc": desc, "sev": sev, "n": n})
+    return out
+
+
+def kpis(con):
+    q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
+    return {
+        "total": q("SELECT COUNT(*) FROM equipos"),
+        "servidores": q("SELECT COUNT(*) FROM equipos WHERE categoria='Servidor'"),
+        "estaciones": q("SELECT COUNT(*) FROM equipos WHERE categoria='Estación'"),
+        "sin_clasificar": q("SELECT COUNT(*) FROM equipos WHERE categoria='Sin clasificar'"),
+        "virtuales": q("SELECT COUNT(*) FROM equipos WHERE en_vcenter=1"),
+        "apagadas": q("SELECT COUNT(*) FROM equipos WHERE vm_estado IN ('Apagada','Suspendida')"),
+        "duplicados": q("SELECT COUNT(*) FROM equipos WHERE duplicado=1"),
+        "fuera": q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1"),
+        "completos": q("SELECT COUNT(*) FROM equipos WHERE faltantes IS NULL AND problemas IS NULL AND categoria!='Sin clasificar'"),
+    }
+
+
+def cobertura(con, cfg):
+    """Por categoría y control: cubiertos / con problema / sin cobertura."""
+    out = []
+    for cat in ("Servidor", "Estación"):
+        filas = []
+        for nombre, col, app in CONTROLES:
+            if nombre not in cfg["controles_esperados"].get(cat, []):
+                continue
+            ok = prob = falta = 0
+            filtro = "" if nombre in cfg.get("controles_vm_apagada", ["Backup"]) else " AND " + PRENDIDA
+            for (e, n) in con.execute(f"SELECT {col}, COUNT(*) FROM equipos WHERE categoria=?{filtro} GROUP BY {col}", (cat,)):
+                c = clase_estado(e)
+                if c == "ok":
+                    ok += n
+                elif c == "falta":
+                    falta += n
+                elif c == "prob":
+                    prob += n
+            tot = ok + prob + falta
+            if tot:
+                filas.append({"control": nombre, "app": app, "ok": ok, "prob": prob, "falta": falta, "tot": tot,
+                              "pok": round(100 * ok / tot), "pprob": 100 * prob / tot, "pfalta": 100 * falta / tot,
+                              "pok_exacto": 100 * ok / tot})
+        if filas:
+            out.append({"categoria": cat, "filas": filas})
+    return out
+
+
+def por_aplicacion(con):
+    tot = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] or 1
+    out = []
+    for k, (nombre, rol) in db.FUENTES.items():
+        n = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente=?", (k,)).fetchone()[0]
+        r = con.execute("SELECT COUNT(*) FROM registros WHERE fuente=?", (k,)).fetchone()[0]
+        out.append({"fuente": k, "nombre": nombre, "rol": rol, "equipos": n, "registros": r, "pct": 100 * n / tot})
+    mx = max((o["equipos"] for o in out), default=1) or 1
+    for o in out:
+        o["ancho"] = 100 * o["equipos"] / mx
+    return out
+
+
+def bajadas(con):
+    imp = {r["fuente"]: dict(r) for r in con.execute("SELECT * FROM importaciones")}
+    out = []
+    for k, (nombre, rol) in db.FUENTES.items():
+        r = imp.get(k)
+        if r:
+            fa = datetime.fromtimestamp(r["mtime"])
+            dias = (datetime.now() - fa).days
+            out.append({"nombre": nombre, "rol": rol, "archivo": r["archivo"], "filas": r["filas"],
+                        "fecha_archivo": fa.strftime("%d/%m/%Y %H:%M"), "importado": fmt(r["importado_en"]),
+                        "dias": dias, "vieja": dias > 7})
+        else:
+            out.append({"nombre": nombre, "rol": rol, "archivo": None})
+    return out
+
+
+def fmt(iso_txt):
+    if not iso_txt:
+        return ""
+    try:
+        return datetime.strptime(iso_txt, "%Y-%m-%d %H:%M").strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return iso_txt
+
+
+def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000):
+    where, args = ["1=1"], []
+    if q:
+        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ?)")
+        args += [f"%{q}%"] * 4
+    if cat:
+        where.append("categoria=?")
+        args.append(cat)
+    titulo_h = None
+    if h:
+        for hid, titulo, _, _, w in hallazgos_def(cfg):
+            if hid == h:
+                where.append(f"({w})")
+                titulo_h = titulo
+    if falta in ("ad", "vcenter", "s1", "patch", "nagios", "veeam"):
+        where.append(f"en_{falta}=0")
+    sql = " AND ".join(where)
+    total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
+    filas = [dict(r) for r in con.execute(
+        f"SELECT * FROM equipos WHERE {sql} ORDER BY (faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave LIMIT {int(limite)}", args)]
+    return total, filas, titulo_h
+
+
+def detalle_equipo(con, clave):
+    eq = con.execute("SELECT * FROM equipos WHERE clave=?", (clave,)).fetchone()
+    if not eq:
+        return None, []
+    regs = []
+    for r in con.execute("SELECT * FROM registros WHERE clave=? ORDER BY fuente, id", (clave,)):
+        d = dict(r)
+        d["app"] = db.FUENTES[d["fuente"]][0]
+        d["detalle"] = json.loads(d["detalle"] or "{}")
+        d["ultimo_contacto"] = fmt(d["ultimo_contacto"])
+        regs.append(d)
+    orden = list(db.FUENTES)
+    regs.sort(key=lambda r: orden.index(r["fuente"]))
+    return dict(eq), regs

@@ -1,0 +1,3 @@
+Deje aquí las bajadas tal cual salen de cada aplicación (CSV o el Excel de Veeam).
+Se reconocen por sus columnas, no por el nombre del archivo. Puede usar subcarpetas.
+Esta carpeta NO se sube a GitHub (salvo este LEEME).

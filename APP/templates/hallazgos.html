@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titulo %}Hallazgos{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Hallazgos</h1><div class="sub">Controles sobre la última importación. Clic en cada uno para ver los equipos.</div></div></div>
+{% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
+{% for h in hall %}
+<a class="hall {{ 'cero' if not h.n }}" href="/equipos?h={{ h.id }}"><span class="sev {{ h.sev }}"></span>
+<div><b>{{ h.titulo }}<span class="etsev {{ h.sev }}">{{ {'critico':'Crítico','serio':'Serio','advertencia':'Advertencia','info':'Info'}[h.sev] }}</span></b><small>{{ h.desc }}</small></div><div class="n">{{ h.n }}</div></a>
+{% endfor %}{% endif %}
+{% endblock %}

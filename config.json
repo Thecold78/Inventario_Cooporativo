@@ -1,0 +1,13 @@
+{
+  "puerto": 8001,
+  "dias_sin_contacto": 30,
+  "dias_ad_inactivo": 90,
+  "controles_esperados": {
+    "Servidor": ["EDR", "Parches", "Alerta", "Backup"],
+    "Estación": ["EDR", "Parches"],
+    "Sin clasificar": []
+  },
+  "backup_solo_virtuales": true,
+  "controles_vm_apagada": ["Backup"],
+  "excluir_plantillas_vcenter": true
+}

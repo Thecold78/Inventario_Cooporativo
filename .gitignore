@@ -1,0 +1,9 @@
+# Bajadas reales y base generada: NO subir (datos confidenciales)
+raw/*
+!raw/LEEME.txt
+DATABASE/
+*.db
+*.bak
+diagnostico.txt
+error_inicio.txt
+__pycache__/

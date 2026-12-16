@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}{{ eq.clave }}{% endblock %}
+{% block contenido %}
+<p><a href="javascript:history.back()">← Volver</a></p>
+<div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}</div></div></div>
+<div class="controles">
+  {% for nombre, col, app in controles %}{% set e = eq[col] %}
+  <div class="kpi"><div class="et">{{ nombre }} · {{ app }}</div><div style="margin-top:6px"><span class="chip {{ clase(e) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(e)] }} {{ e }}</span></div></div>
+  {% endfor %}
+  <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
+</div>
+{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario %}
+<div class="tarjeta" style="margin-bottom:16px"><h2>Observaciones</h2>
+<ul style="margin:6px 0 0;padding-left:18px">
+{% if eq.faltantes %}<li>Le falta: <b>{{ eq.faltantes }}</b></li>{% endif %}
+{% if eq.problemas %}<li>Problemas: {{ eq.problemas }}</li>{% endif %}
+{% if eq.duplicado %}<li>Duplicado: {{ eq.dup_detalle }}</li>{% endif %}
+{% if eq.fuera_inventario %}<li>No figura en Active Directory ni en vCenter.</li>{% endif %}
+</ul></div>
+{% endif %}
+<h2 style="margin:6px 0 10px">Lo que dice cada aplicación</h2>
+{% for r in regs %}
+<div class="tarjeta fuente"><h3>{{ r.app }} <span class="tag">{{ r.nombre }}</span>{% if r.clave_origen != r.clave %}<span class="tag" data-tip="El nombre no coincide; se unió por {{ 'UUID de la VM' if r.uuid else 'nombre de VM en vCenter' }}">unido por {{ 'UUID' if r.uuid else 'nombre de VM' }}</span>{% endif %}{% if r.estado %}<span class="chip {{ clase(r.estado) if r.estado not in ('Habilitado','UP','Encendida') else 'ok' }}">{{ r.estado }}</span>{% endif %}</h3>
+<div class="kv">
+  {% if r.so %}<div><span>Sistema operativo</span>{{ r.so }}</div>{% endif %}
+  {% if r.ip %}<div><span>IP</span>{{ r.ip }}</div>{% endif %}
+  {% if r.serie %}<div><span>Serie</span>{{ r.serie }}</div>{% endif %}
+  {% if r.tipo %}<div><span>Tipo</span>{{ r.tipo }}</div>{% endif %}
+  {% if r.grupo %}<div><span>Grupo / sitio</span>{{ r.grupo }}</div>{% endif %}
+  {% if r.ultimo_contacto %}<div><span>Último contacto</span>{{ r.ultimo_contacto }}</div>{% endif %}
+  {% for k, v in r.detalle.items() %}<div><span>{{ k }}</span>{{ v }}</div>{% endfor %}
+</div></div>
+{% endfor %}
+{% endblock %}

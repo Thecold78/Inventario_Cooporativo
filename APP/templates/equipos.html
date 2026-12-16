@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Equipos{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Equipos</h1><div class="sub">{{ total }} equipo(s){% if total > filas|length %} · se muestran {{ filas|length }}{% endif %}</div></div>
+<a class="btn sec" href="/equipos.csv?{{ qs }}">Exportar esta vista (CSV)</a></div>
+<form class="filtros" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar nombre, IP o sistema operativo" style="min-width:300px">
+  <select name="cat" onchange="this.form.submit()">
+    <option value="">Todas las categorías</option>
+    {% for c in ['Servidor','Estación','Sin clasificar'] %}<option {{ 'selected' if f.cat==c }}>{{ c }}</option>{% endfor %}
+  </select>
+  <select name="h" onchange="this.form.submit()">
+    <option value="">Todos los equipos</option>
+    {% for hid, t, _, _, _ in hall %}<option value="{{ hid }}" {{ 'selected' if f.h==hid }}>{{ t }}</option>{% endfor %}
+  </select>
+  <select name="falta" onchange="this.form.submit()">
+    <option value="">No está en… (cualquiera)</option>
+    {% for k, v in fuentes.items() %}<option value="{{ k }}" {{ 'selected' if f.falta==k }}>No está en {{ v[0] }}</option>{% endfor %}
+  </select>
+  <button class="btn">Filtrar</button>
+  {% if f.q or f.cat or f.h or f.falta %}<a href="/equipos">Limpiar</a>{% endif %}
+</form>
+{% if titulo_h %}<p><span class="filtro-activo">Hallazgo: <b>{{ titulo_h }}</b> <a href="/equipos?cat={{ f.cat }}">✕</a></span></p>{% endif %}
+{% macro celda(presente, estado, app, esperado=True) -%}
+  {%- set c = clase(estado) if presente or estado not in ('Falta', None) else 'falta' -%}
+  {%- if c == 'falta' and not esperado %}{% set c = 'na' %}{% set estado = 'No está (no se exige para esta categoría)' %}{% endif -%}
+  <td class="c"><span class="ic {{ c }}" data-tip="{{ app }}: {{ estado or ('Presente' if presente else 'No está') }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[c] }}</span></td>
+{%- endmacro %}
+<div class="tabla-wrap"><table>
+<tr><th>Equipo</th><th>Categoría</th><th>Sistema operativo</th><th class="c">AD</th><th class="c">vCenter</th><th class="c">Sentinel</th><th class="c">Parches</th><th class="c">Nagios</th><th class="c">Backup</th><th>Brechas</th></tr>
+{% for e in filas %}
+<tr>
+  <td><a href="/equipo/{{ e.clave|urlencode }}"><b>{{ e.clave }}</b></a>{% if e.duplicado %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">duplicado</span>{% endif %}<br><small style="color:var(--tx3)">{{ e.ip or '' }}</small></td>
+  <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Sólo se le exige backup.">⏻ {{ e.vm_estado|lower }}</span>{% endif %}</td>
+  <td style="max-width:240px">{{ e.so or '—' }}</td>
+  {{ celda(e.en_ad, e.ad_estado, 'Active Directory') }}
+  {{ celda(e.en_vcenter, ('OK' if e.vm_estado == 'Encendida' else (e.vm_estado or 'OK')) if e.en_vcenter else 'No evaluado', 'vCenter') }}
+  {{ celda(e.en_s1, e.edr, 'SentinelOne', 'EDR' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
+  {{ celda(e.en_patch, e.parches, 'Patch Manager', 'Parches' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
+  {{ celda(e.en_nagios, e.alerta, 'Nagios', 'Alerta' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
+  {{ celda(e.en_veeam, e.backup, 'Veeam', 'Backup' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
+  <td>{% if e.faltantes %}<span class="chip falta">✘ {{ e.faltantes }}</span> {% endif %}{% if e.problemas %}<span class="chip prob" data-tip="{{ e.problemas }}">! {{ e.problemas.split(';')|length }} problema(s)</span>{% endif %}{% if not e.faltantes and not e.problemas %}<span class="chip ok">✔ completo</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="10" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

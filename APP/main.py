@@ -1,0 +1,135 @@
+"""Inventario Cooporativo - aplicación web local (http://127.0.0.1:8001)."""
+import csv
+import io
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+import db
+import importar as imp
+import views
+
+AQUI = Path(__file__).resolve().parent
+app = FastAPI(title="Inventario Cooporativo", docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
+tpl = Jinja2Templates(directory=AQUI / "templates")
+tpl.env.globals["clase"] = views.clase_estado
+tpl.env.filters["fecha"] = views.fmt
+tpl.env.globals["VERSION"] = db.VERSION
+ULTIMO_LOG = {"lineas": []}
+
+try:  # Starlette >= 0.29 usa TemplateResponse(request, nombre, ctx); las anteriores (nombre, ctx)
+    import starlette
+    _NUEVO = tuple(int(x) for x in starlette.__version__.split(".")[:2]) >= (0, 29)
+except Exception:
+    _NUEVO = True
+
+
+def render(request, nombre, contexto):
+    contexto["request"] = request
+    if _NUEVO:
+        return tpl.TemplateResponse(request, nombre, contexto)
+    return tpl.TemplateResponse(nombre, contexto)
+
+
+def ctx(request, con, **kw):
+    base = {"request": request, "pendientes": imp.cambios_pendientes(con),
+            "hay_datos": con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] > 0}
+    base.update(kw)
+    return base
+
+
+@app.get("/", response_class=HTMLResponse)
+def resumen(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        return render(request, "resumen.html", ctx(
+            request, con, pagina="resumen", k=views.kpis(con), cob=views.cobertura(con, cfg),
+            apps=views.por_aplicacion(con), bajadas=views.bajadas(con),
+            hall=[h for h in views.hallazgos(con, cfg) if h["n"]][:6]))
+    finally:
+        con.close()
+
+
+@app.get("/equipos", response_class=HTMLResponse)
+def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = ""):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta)
+        return render(request, "equipos.html", ctx(
+            request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
+            f={"q": q, "cat": cat, "h": h, "falta": falta}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", ["Backup"]),
+            hall=views.hallazgos_def(cfg), qs=request.url.query))
+    finally:
+        con.close()
+
+
+@app.get("/equipos.csv")
+def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = ""):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000)
+    finally:
+        con.close()
+    buf = io.StringIO()
+    cols = ["clave", "nombre", "categoria", "virtual", "so", "ip", "en_ad", "en_vcenter", "en_s1", "en_patch",
+            "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
+            "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario"]
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(cols)
+    for r in filas:
+        w.writerow([r[c] for c in cols])
+    data = "﻿" + buf.getvalue()
+    return StreamingResponse(iter([data]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=equipos.csv"})
+
+
+@app.get("/equipo/{clave}", response_class=HTMLResponse)
+def equipo(request: Request, clave: str):
+    con = db.conectar()
+    try:
+        eq, regs = views.detalle_equipo(con, clave)
+        if not eq:
+            return RedirectResponse("/equipos")
+        return render(request, "equipo.html", ctx(
+            request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES))
+    finally:
+        con.close()
+
+
+@app.get("/hallazgos", response_class=HTMLResponse)
+def hallazgos(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        return render(request, "hallazgos.html", ctx(
+            request, con, pagina="hallazgos", hall=views.hallazgos(con, cfg)))
+    finally:
+        con.close()
+
+
+@app.get("/importar", response_class=HTMLResponse)
+def importar_ver(request: Request):
+    con = db.conectar()
+    try:
+        archivos = []
+        for p in imp.archivos_raw():
+            fuente, filas, avisos = imp.detectar(p)
+            archivos.append({"nombre": str(p.relative_to(db.RAW)), "fuente": db.FUENTES[fuente][0] if fuente else None,
+                             "aviso": "; ".join(avisos), "filas": len(filas)})
+        return render(request, "importar.html", ctx(
+            request, con, pagina="importar", archivos=archivos, log=ULTIMO_LOG["lineas"], raw=str(db.RAW)))
+    finally:
+        con.close()
+
+
+@app.post("/importar")
+def importar_ahora():
+    ULTIMO_LOG["lineas"] = imp.importar()
+    return RedirectResponse("/importar", status_code=303)

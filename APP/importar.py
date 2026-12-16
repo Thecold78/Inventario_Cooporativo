@@ -1,0 +1,599 @@
+"""Inventario Cooporativo - importador de bajadas.
+
+Lee los archivos de D:\\Inventario_Cooporativo\\raw (recursivo), reconoce cada aplicación por sus
+columnas, normaliza los nombres de equipo y reconstruye la tabla de equipos.
+
+Uso:  python importar.py            importa lo que haya en raw
+      python importar.py --diagnostico   sólo analiza y escribe diagnostico.txt
+"""
+import csv
+import io
+import json
+import re
+import shutil
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import db
+
+EXTENSIONES = {".csv", ".txt", ".tsv", ".xlsx"}
+VACIOS = {"", "n/a", "na", "-", "none", "null", "not defined", "never", "nunca"}
+
+
+# --------------------------------------------------------------------------
+# Utilidades de normalización
+# --------------------------------------------------------------------------
+def limpio(v):
+    """Texto sin espacios o None si es un vacío conocido."""
+    if v is None:
+        return None
+    s = str(v).strip()
+    return None if s.lower() in VACIOS else s
+
+
+_IP = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+
+
+def clave_equipo(nombre):
+    """Nombre de equipo normalizado: MAYÚSCULAS, sin dominio ni prefijo DOMINIO\\."""
+    s = limpio(nombre)
+    if not s:
+        return None
+    s = s.upper()
+    if "\\" in s:
+        s = s.split("\\")[-1]
+    if not _IP.match(s) and "." in s:
+        s = s.split(".")[0]
+    s = s.replace(" ", "")
+    return s or None
+
+
+def norm_uuid(v):
+    """UUID de BIOS en 32 hex minúsculas. Acepta 'VMware-42 01 ce ...' de SentinelOne
+    y '42013e9e-e9dc-...' de vCenter."""
+    s = limpio(v)
+    if not s:
+        return None
+    s = s.lower().replace("vmware-", "")
+    hexa = re.sub(r"[^0-9a-f]", "", s)
+    if len(hexa) == 32 and re.fullmatch(r"[0-9a-f\s-]+", s):
+        return hexa
+    return None
+
+
+MESES_ES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7,
+            "ago": 8, "sep": 9, "set": 9, "oct": 10, "nov": 11, "dic": 12}
+_FECHA_ES = re.compile(
+    r"^([a-zé]{3,5})\.?\s+(\d{1,2}),?\s+(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?\.?\s*m?\.?)?$",
+    re.I)
+FORMATOS = ["%b %d, %Y %I:%M:%S %p", "%b %d, %Y %I:%M %p", "%b %d, %Y",
+            "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y",
+            "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d",
+            "%d.%m.%Y %H:%M:%S", "%d.%m.%Y", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y"]
+
+
+def fecha(v):
+    """Convierte las fechas de cualquier bajada a datetime (o None)."""
+    if isinstance(v, datetime):
+        return v
+    s = limpio(v)
+    if not s:
+        return None
+    m = _FECHA_ES.match(s.lower())
+    if m and m.group(1)[:3] in MESES_ES and not m.group(1)[:3] in ("jan", "apr", "aug", "dec"):
+        mes = MESES_ES[m.group(1)[:3]]
+        h = int(m.group(4) or 0)
+        mi = int(m.group(5) or 0)
+        se = int(m.group(6) or 0)
+        ap = m.group(7)
+        if ap == "p" and h < 12:
+            h += 12
+        if ap == "a" and h == 12:
+            h = 0
+        try:
+            return datetime(int(m.group(3)), mes, int(m.group(2)), h, mi, se)
+        except ValueError:
+            return None
+    s2 = s.split(".")[0] if re.match(r"^\d{4}-\d{2}-\d{2}T", s) else s
+    for f in FORMATOS:
+        try:
+            return datetime.strptime(s2, f)
+        except ValueError:
+            continue
+    return None
+
+
+def iso(d):
+    return d.strftime("%Y-%m-%d %H:%M") if d else None
+
+
+def campo(fila, *nombres):
+    """Valor de la primera columna que exista (ignora mayúsculas y espacios)."""
+    for n in nombres:
+        if n in fila:
+            return fila[n]
+    bajos = {k.strip().lower(): k for k in fila}
+    for n in nombres:
+        k = bajos.get(n.strip().lower())
+        if k is not None:
+            return fila[k]
+    return None
+
+
+# --------------------------------------------------------------------------
+# Lectura de archivos
+# --------------------------------------------------------------------------
+def leer_texto(path: Path):
+    datos = path.read_bytes()
+    if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        txt = datos.decode("utf-16")
+    else:
+        try:
+            txt = datos.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            txt = datos.decode("cp1252", errors="replace")
+    lineas = [l for l in txt.splitlines() if l.strip()][:20]
+    candidatos = [",", ";", "\t", "|"]
+    sep = max(candidatos, key=lambda c: sum(l.count(c) for l in lineas[:5]) if lineas else 0)
+    lector = csv.reader(io.StringIO(txt), delimiter=sep)
+    filas = [r for r in lector if any(c.strip() for c in r)]
+    if not filas:
+        return [], []
+    enc = [h.strip().lstrip("\ufeff") for h in filas[0]]
+    salida = []
+    for r in filas[1:]:
+        salida.append({enc[i]: (r[i] if i < len(r) else "") for i in range(len(enc))})
+    return enc, salida
+
+
+def leer_veeam(path: Path):
+    """Reporte 'Protected VMs' de Veeam ONE tal cual sale (xlsx con secciones)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    filas = []
+    seccion = estado = motivo = ubicacion = None
+    columnas = None
+    for ws in wb.worksheets:
+        for r in ws.iter_rows(values_only=True):
+            celdas = [(i, c) for i, c in enumerate(r) if c is not None and str(c).strip() != ""]
+            if not celdas:
+                continue
+            if len(celdas) == 1 and isinstance(celdas[0][1], str):
+                t = celdas[0][1].strip()
+                tl = t.lower()
+                if tl.startswith("unprotected vms"):
+                    seccion, estado, motivo = "desprotegida", None, None
+                elif tl.startswith("protected vms") and "(" in t:
+                    seccion, estado, motivo = "protegida", None, None
+                elif tl.startswith("status:"):
+                    estado = t.split(":", 1)[1].strip()
+                elif tl.startswith("unprotected time:"):
+                    motivo = t.split(":", 1)[1].strip()
+                elif tl.startswith("location:"):
+                    ubicacion = t.split(":", 1)[1].strip()
+                continue
+            textos = [str(c).strip() for _, c in celdas]
+            if "VM Name" in textos:
+                columnas = {str(c).strip(): i for i, c in celdas}
+                continue
+            if not columnas or not seccion:
+                continue
+            fila = {k: (r[i] if i < len(r) else None) for k, i in columnas.items()}
+            fila["_seccion"], fila["_estado"], fila["_motivo"], fila["_ubicacion"] = seccion, estado, motivo, ubicacion
+            filas.append(fila)
+    return filas
+
+
+# --------------------------------------------------------------------------
+# Reconocimiento de cada aplicación por sus columnas
+# --------------------------------------------------------------------------
+FIRMAS = [
+    ("s1",      {"endpoint name", "agent uuid"}),
+    ("vcenter", {"vm", "powerstate", "dns name"}),
+    ("patch",   {"nombre del equipo", "estado del agente"}),
+    ("nagios",  {"host", "host_state"}),
+    ("ad",      {"name", "operatingsystem", "enabled"}),
+]
+
+
+def detectar(path: Path):
+    if path.suffix.lower() == ".xlsx":
+        try:
+            filas = leer_veeam(path)
+            if filas:
+                return "veeam", filas, []
+        except Exception as e:  # noqa
+            return None, [], [f"no se pudo leer el Excel: {e}"]
+        return None, [], ["Excel sin el formato del reporte 'Protected VMs' de Veeam"]
+    enc, filas = leer_texto(path)
+    cols = {h.strip().lower() for h in enc}
+    for fuente, firma in FIRMAS:
+        if firma <= cols:
+            return fuente, filas, []
+    return None, [], ["columnas no reconocidas: " + ", ".join(enc[:8])]
+
+
+# --------------------------------------------------------------------------
+# Un parser por aplicación -> registros comunes
+# --------------------------------------------------------------------------
+def reg(fuente, nombre, clave=None, **kw):
+    r = {"fuente": fuente, "nombre": limpio(nombre), "clave_origen": clave or clave_equipo(nombre),
+         "uuid": None, "serie": None, "ip": None, "so": None, "tipo": None, "grupo": None,
+         "ultimo_contacto": None, "estado": None, "detalle": {}}
+    r.update(kw)
+    return r
+
+
+def p_ad(filas, cfg):
+    out = []
+    for f in filas:
+        ou = campo(f, "OU", "DistinguishedName") or ""
+        partes = [p[3:] for p in ou.split(",") if p.strip().upper().startswith("OU=")]
+        hab = str(campo(f, "Enabled") or "").strip().lower() in ("true", "verdadero", "1", "si", "sí")
+        out.append(reg("ad", campo(f, "Name"),
+                       so=limpio(campo(f, "OperatingSystem")),
+                       grupo=partes[0] if partes else None,
+                       ultimo_contacto=iso(fecha(campo(f, "LastLogonDate"))),
+                       estado="Habilitado" if hab else "Deshabilitado",
+                       detalle={"Descripción": limpio(campo(f, "Description")),
+                                "Versión SO": limpio(campo(f, "OperatingSystemVersion")),
+                                "OU": " / ".join(reversed(partes))}))
+    return out
+
+
+def p_vcenter(filas, cfg):
+    out = []
+    for f in filas:
+        if cfg.get("excluir_plantillas_vcenter", True) and str(campo(f, "Template")).lower() == "true":
+            continue
+        if str(campo(f, "SRM Placeholder")).lower() == "true":
+            continue
+        vm = limpio(campo(f, "VM"))
+        dns = limpio(campo(f, "DNS Name"))
+        ps = (campo(f, "Powerstate") or "").strip()
+        estado = {"poweredOn": "Encendida", "poweredOff": "Apagada", "suspended": "Suspendida"}.get(ps, ps or None)
+        out.append(reg("vcenter", vm, clave=clave_equipo(dns) or clave_equipo(vm),
+                       uuid=norm_uuid(campo(f, "SMBIOS UUID")),
+                       ip=limpio(campo(f, "Primary IP Address")),
+                       so=limpio(campo(f, "OS according to the VMware Tools")) or limpio(campo(f, "OS according to the configuration file")),
+                       tipo="Virtual", grupo=limpio(campo(f, "Cluster")), estado=estado,
+                       detalle={"VM": vm, "DNS": dns, "Host": limpio(campo(f, "Host")),
+                                "Datacenter": limpio(campo(f, "Datacenter")),
+                                "Carpeta": limpio(campo(f, "Folder")),
+                                "Anotación": limpio(campo(f, "Annotation")),
+                                "Ambiente": limpio(campo(f, "Ambiente")),
+                                "Función": limpio(campo(f, "Función", "Funcion")),
+                                "Job BKP (atributo)": limpio(campo(f, "Job BKP")),
+                                "Heartbeat": limpio(campo(f, "Heartbeat")),
+                                "Creada": limpio(campo(f, "Creation date"))}))
+    return out
+
+
+def p_s1(filas, cfg):
+    out = []
+    for f in filas:
+        desinst = str(campo(f, "Is Uninstalled") or "").lower() == "yes" or limpio(campo(f, "Decommissioned at"))
+        aislado = str(campo(f, "Network Status") or "").lower() in ("disconnected", "disconnecting")
+        estado = "Desinstalado" if desinst else ("Aislado" if aislado else "Activo")
+        serie = limpio(campo(f, "Serial Number"))
+        out.append(reg("s1", campo(f, "Endpoint Name"),
+                       uuid=norm_uuid(serie), serie=serie,
+                       ip=limpio(campo(f, "Last Reported IP")),
+                       so=limpio(campo(f, "OS Version")) or limpio(campo(f, "OS")),
+                       tipo=limpio(campo(f, "Device Type")), grupo=limpio(campo(f, "Group")),
+                       ultimo_contacto=iso(fecha(campo(f, "Last Active"))), estado=estado,
+                       detalle={"Sitio": limpio(campo(f, "Site")), "Dominio": limpio(campo(f, "Domain")),
+                                "Modelo": limpio(campo(f, "Model Name")),
+                                "Versión agente": limpio(campo(f, "Agent Version")),
+                                "Actualización": limpio(campo(f, "Update Status")),
+                                "Conexión consola": limpio(campo(f, "Management Connectivity")),
+                                "Último usuario": limpio(campo(f, "Last Logged In User")),
+                                "Escaneo": limpio(campo(f, "Scan Status")),
+                                "Cifrado de disco": limpio(campo(f, "Disk Encryption")),
+                                "Acción requerida": limpio(campo(f, "User Action Required"))}))
+    return out
+
+
+def p_patch(filas, cfg):
+    out = []
+    for f in filas:
+        out.append(reg("patch", campo(f, "Nombre del equipo"),
+                       ip=limpio(campo(f, "Dirección IP", "Direccion IP")),
+                       so=limpio(campo(f, "Sistema operativo")),
+                       grupo=limpio(campo(f, "Oficina remota")),
+                       ultimo_contacto=iso(fecha(campo(f, "Hora del último contacto", "Hora del ultimo contacto"))),
+                       estado=limpio(campo(f, "Estado del agente")),
+                       detalle={"Dominio": limpio(campo(f, "Nombre del dominio")),
+                                "Versión agente": limpio(campo(f, "Versión del agente", "Version del agente")),
+                                "Comentarios": limpio(campo(f, "Comentarios")),
+                                "Usuarios conectados": limpio(campo(f, "Usuarios conectados"))}))
+    return out
+
+
+def p_nagios(filas, cfg):
+    out = []
+    for f in filas:
+        n = lambda k: limpio(campo(f, k)) or "0"  # noqa
+        out.append(reg("nagios", campo(f, "host"),
+                       estado=limpio(campo(f, "host_state")),
+                       grupo=limpio(campo(f, "sitealias")),
+                       detalle={"Servicios OK": n("num_services_ok"), "Warning": n("num_services_warn"),
+                                "Unknown": n("num_services_unknown"), "Críticos": n("num_services_crit"),
+                                "Pendientes": n("num_services_pending")}))
+    return out
+
+
+PRIORIDAD_BKP = {"OK": 4, "Fallido": 3, "Desactualizado": 2, "Sin backup": 1}
+
+
+def p_veeam(filas, cfg):
+    por_vm = {}
+    for f in filas:
+        vm = limpio(f.get("VM Name"))
+        if not vm:
+            continue
+        if f["_seccion"] == "protegida":
+            est = "OK" if (f["_estado"] or "").lower().startswith("success") else \
+                  ("Fallido" if (f["_estado"] or "").lower().startswith("fail") else (f["_estado"] or "Advertencia"))
+        else:
+            est = "Sin backup" if "no backup" in (f["_motivo"] or "").lower() else "Desactualizado"
+        ult = fecha(f.get("Latest Restore Point"))
+        d = por_vm.setdefault(vm, {"estado": est, "jobs": [], "ultimo": None, "puntos": None, "motivo": None, "ubic": f["_ubicacion"]})
+        if PRIORIDAD_BKP.get(est, 0) > PRIORIDAD_BKP.get(d["estado"], 0):
+            d["estado"] = est
+        job = limpio(f.get("Job Name"))
+        if job:
+            d["jobs"].append(f"{job} ({limpio(f.get('Protection Type')) or ''} · {f['_estado'] or ''})")
+        if ult and (not d["ultimo"] or ult > d["ultimo"]):
+            d["ultimo"] = ult
+        if f.get("Available Restore Points") not in (None, "-"):
+            d["puntos"] = f.get("Available Restore Points")
+        if f["_motivo"]:
+            d["motivo"] = f["_motivo"]
+    out = []
+    for vm, d in por_vm.items():
+        out.append(reg("veeam", vm, estado=d["estado"], ultimo_contacto=iso(d["ultimo"]),
+                       detalle={"Jobs": " | ".join(d["jobs"]) or None, "Puntos de restauración": d["puntos"],
+                                "Motivo": d["motivo"], "Ubicación": d["ubic"]}))
+    return out
+
+
+PARSERS = {"ad": p_ad, "vcenter": p_vcenter, "s1": p_s1, "patch": p_patch, "nagios": p_nagios, "veeam": p_veeam}
+
+
+# --------------------------------------------------------------------------
+# Escaneo de raw y detección de cambios
+# --------------------------------------------------------------------------
+def archivos_raw():
+    db.RAW.mkdir(parents=True, exist_ok=True)
+    return sorted([p for p in db.RAW.rglob("*") if p.is_file() and p.suffix.lower() in EXTENSIONES
+                   and not p.name.startswith("~$")
+                   and not p.name.lower().startswith(("leeme", "readme", "diagnostico"))], key=lambda p: p.stat().st_mtime)
+
+
+def cambios_pendientes(con):
+    """Archivos de raw distintos (nombre, tamaño o fecha) a lo último importado."""
+    previos = {(r["archivo"], r["tamano"], round(r["mtime"] or 0)) for r in con.execute("SELECT * FROM importaciones")}
+    nuevos = []
+    for p in archivos_raw():
+        st = p.stat()
+        if (str(p.relative_to(db.RAW)), st.st_size, round(st.st_mtime)) not in previos:
+            nuevos.append(p.name)
+    return nuevos
+
+
+# --------------------------------------------------------------------------
+# Resolución de claves y reconstrucción de equipos
+# --------------------------------------------------------------------------
+SERVIDOR = re.compile(r"server|linux|red hat|centos|ubuntu|debian|suse|esxi|oracle|rocky|alma|unix|aix|solaris", re.I)
+ESTACION = re.compile(r"windows\s*(xp|7|8|10|11)\b|mac\s?os|os x", re.I)
+
+
+def resolver_claves(con):
+    uuid_a_clave, alias = {}, {}
+    for r in con.execute("SELECT clave_origen, uuid, detalle FROM registros WHERE fuente='vcenter'"):
+        if r["uuid"]:
+            uuid_a_clave.setdefault(r["uuid"], r["clave_origen"])
+        vm = clave_equipo(json.loads(r["detalle"] or "{}").get("VM"))
+        if vm:
+            alias.setdefault(vm, r["clave_origen"])
+    filas = con.execute("SELECT id, fuente, clave_origen, uuid FROM registros").fetchall()
+    for r in filas:
+        clave = r["clave_origen"]
+        if r["uuid"] and r["uuid"] in uuid_a_clave:
+            clave = uuid_a_clave[r["uuid"]]
+        elif r["fuente"] == "veeam" and clave in alias:
+            clave = alias[clave]
+        con.execute("UPDATE registros SET clave=? WHERE id=?", (clave, r["id"]))
+
+
+def antiguo(iso_txt, dias):
+    if not iso_txt:
+        return False
+    return datetime.strptime(iso_txt, "%Y-%m-%d %H:%M") < datetime.now() - timedelta(days=dias)
+
+
+def reconstruir_equipos(con, cfg):
+    dias = cfg["dias_sin_contacto"]
+    dias_ad = cfg["dias_ad_inactivo"]
+    esperados = cfg["controles_esperados"]
+    con.execute("DELETE FROM equipos")
+    por_clave = {}
+    for r in con.execute("SELECT * FROM registros ORDER BY fuente"):
+        por_clave.setdefault(r["clave"], []).append(dict(r))
+
+    # series físicas repetidas con nombres distintos (ej. equipo renombrado)
+    serie_claves = {}
+    for clave, regs in por_clave.items():
+        for r in regs:
+            if r["serie"] and not r["uuid"]:
+                serie_claves.setdefault(r["serie"].upper(), set()).add(clave)
+
+    orden = ["ad", "vcenter", "s1", "patch", "nagios", "veeam"]
+    for clave, regs in por_clave.items():
+        f = {}
+        for r in regs:
+            f.setdefault(r["fuente"], []).append(r)
+        prim = lambda campo_, fuentes=orden: next((r[campo_] for fu in fuentes for r in f.get(fu, []) if r[campo_]), None)  # noqa
+        nombre = prim("nombre")
+        so = prim("so", ["ad", "s1", "patch", "vcenter"])
+        ip = prim("ip", ["s1", "patch", "vcenter"])
+        s1 = f.get("s1", [None])[0]
+        modelo = (json.loads(s1["detalle"]).get("Modelo") or "") if s1 else ""
+        virtual = 1 if ("vcenter" in f or "vmware" in modelo.lower() or any(r["uuid"] for r in regs)) else 0
+        ou = " ".join(json.loads(r["detalle"]).get("OU") or "" for r in f.get("ad", []))
+        tipo_s1 = (s1["tipo"] or "").lower() if s1 else ""
+        if so and ESTACION.search(so) and not SERVIDOR.search(so):
+            cat = "Estación"
+        elif (so and SERVIDOR.search(so)) or "vcenter" in f or tipo_s1 == "server" or re.search(r"server|servidor", ou, re.I):
+            cat = "Servidor"
+        elif tipo_s1 in ("laptop", "desktop") or re.search(r"\bpc|notebook|desktop", ou, re.I):
+            cat = "Estación"
+        else:
+            cat = "Sin clasificar"
+
+        # Estado de cada control
+        def ult(fu):
+            return max((r["ultimo_contacto"] for r in f.get(fu, []) if r["ultimo_contacto"]), default=None)
+        if "s1" not in f:
+            edr = "Falta"
+        elif all(r["estado"] == "Desinstalado" for r in f["s1"]):
+            edr = "Desinstalado"
+        elif any(r["estado"] == "Aislado" for r in f["s1"]):
+            edr = "Aislado"
+        elif antiguo(ult("s1"), dias):
+            edr = "Sin contacto"
+        else:
+            edr = "OK"
+        if "patch" not in f:
+            parches = "Falta"
+        elif not any(re.search(r"instalado satisf|installed succ|^instalado$", r["estado"] or "", re.I) for r in f["patch"]):
+            parches = "Agente con error"
+        elif antiguo(ult("patch"), dias):
+            parches = "Sin contacto"
+        else:
+            parches = "OK"
+        if "nagios" not in f:
+            alerta = "Falta"
+        else:
+            est = {(r["estado"] or "").upper() for r in f["nagios"]}
+            alerta = "OK" if "UP" in est else ("Caído" if "DOWN" in est else ("Inalcanzable" if "UNREACH" in est else (next(iter(est)) or "Sin estado").title()))
+        if "veeam" in f:
+            backup = max((r["estado"] for r in f["veeam"]), key=lambda e: PRIORIDAD_BKP.get(e, 0))
+            backup = "Falta" if backup == "Sin backup" else backup
+        elif virtual and "vcenter" in f:
+            backup = "Falta"
+        else:
+            backup = "Falta" if not cfg.get("backup_solo_virtuales", True) else "No evaluado"
+
+        estados = {"EDR": edr, "Parches": parches, "Alerta": alerta, "Backup": backup}
+        faltan, problemas = [], []
+        vm_estado = next((r["estado"] for r in f.get("vcenter", []) if r["estado"]), None)
+        apagada = vm_estado in ("Apagada", "Suspendida")
+        exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
+        for c in exigidos:
+            e = estados[c]
+            if e == "Falta":
+                faltan.append(c)
+            elif e not in ("OK", "No evaluado"):
+                problemas.append(f"{c}: {e}")
+
+        if "ad" not in f:
+            ad_estado = "No está"
+        elif all(r["estado"] == "Deshabilitado" for r in f["ad"]):
+            ad_estado = "Deshabilitado"
+        elif antiguo(ult("ad"), dias_ad) or not ult("ad"):
+            ad_estado = "Inactivo"
+        else:
+            ad_estado = "Activo"
+
+        dups = [f"{db.FUENTES[fu][0]} ×{len(rs)}" for fu, rs in f.items() if len(rs) > 1]
+        for r in regs:
+            if r["serie"] and not r["uuid"]:
+                otros = serie_claves.get(r["serie"].upper(), set()) - {clave}
+                if otros:
+                    dups.append("Misma serie que " + ", ".join(sorted(otros)))
+        ultimo = max((r["ultimo_contacto"] for r in regs if r["ultimo_contacto"]), default=None)
+        con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
+                       edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
+                       fuera_inventario, cant_fuentes, vm_estado) VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?)""", (
+            clave, nombre, cat, virtual, so, ip,
+            int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
+            edr, parches, alerta, backup, ad_estado, ultimo,
+            int(bool(dups)), "; ".join(dict.fromkeys(dups)) or None,
+            ", ".join(faltan) or None, "; ".join(problemas) or None,
+            int("ad" not in f and "vcenter" not in f), len(f), vm_estado))
+
+
+# --------------------------------------------------------------------------
+# Proceso principal
+# --------------------------------------------------------------------------
+def importar(solo_diagnostico=False):
+    cfg = db.cargar_config()
+    log = [f"Inventario Cooporativo - importación {datetime.now():%d/%m/%Y %H:%M}", f"Carpeta: {db.RAW}", ""]
+    archivos = archivos_raw()
+    if not archivos:
+        log.append("!! No hay archivos en raw.")
+    elegidos = {}
+    for p in archivos:
+        fuente, filas, avisos = detectar(p)
+        rel = str(p.relative_to(db.RAW))
+        if not fuente:
+            log.append(f"!! {rel}: se ignora ({'; '.join(avisos)})")
+            continue
+        if fuente in elegidos:
+            log.append(f"   {db.FUENTES[fuente][0]}: hay más de un archivo; se usa el más reciente ({p.name}), se descarta {elegidos[fuente][0].name}")
+        elegidos[fuente] = (p, filas)
+
+    if solo_diagnostico:
+        for fuente, (p, filas) in elegidos.items():
+            regs = PARSERS[fuente](filas, cfg)
+            sin_nombre = sum(1 for r in regs if not r["clave_origen"])
+            log.append(f"OK {db.FUENTES[fuente][0]:<17} {p.name}: {len(filas)} filas leídas, {len(regs)} registros, {sin_nombre} sin nombre")
+        faltan = [v[0] for k, v in db.FUENTES.items() if k not in elegidos]
+        if faltan:
+            log.append("   Sin archivo: " + ", ".join(faltan))
+        return log
+
+    if db.DB_PATH.exists():
+        shutil.copy2(db.DB_PATH, db.BAK_PATH)
+    con = db.conectar()
+    try:
+        for fuente, (p, filas) in elegidos.items():
+            regs = [r for r in PARSERS[fuente](filas, cfg) if r["clave_origen"]]
+            nombre = db.FUENTES[fuente][0]
+            if not regs:
+                log.append(f"!! {nombre}: {p.name} no produjo filas válidas; se conservan los datos anteriores")
+                continue
+            con.execute("DELETE FROM registros WHERE fuente=?", (fuente,))
+            con.executemany("""INSERT INTO registros (fuente, clave, clave_origen, nombre, uuid, serie, ip, so, tipo, grupo,
+                               ultimo_contacto, estado, detalle) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                            [(r["fuente"], r["clave_origen"], r["clave_origen"], r["nombre"], r["uuid"], r["serie"], r["ip"],
+                              r["so"], r["tipo"], r["grupo"], r["ultimo_contacto"], r["estado"],
+                              json.dumps({k: v for k, v in r["detalle"].items() if v not in (None, "")}, ensure_ascii=False, default=str))
+                             for r in regs])
+            st = p.stat()
+            con.execute("INSERT OR REPLACE INTO importaciones VALUES (?,?,?,?,?,?,?)",
+                        (fuente, str(p.relative_to(db.RAW)), st.st_size, st.st_mtime, len(regs),
+                         datetime.now().strftime("%Y-%m-%d %H:%M"), None))
+            log.append(f"OK {nombre:<17} {p.name}: {len(regs)} registros")
+        resolver_claves(con)
+        reconstruir_equipos(con, cfg)
+        con.commit()
+        n = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
+        log.append("")
+        log.append(f"Equipos consolidados: {n}")
+    finally:
+        con.close()
+    return log
+
+
+if __name__ == "__main__":
+    diag = "--diagnostico" in sys.argv
+    lineas = importar(solo_diagnostico=diag)
+    texto = "\n".join(lineas)
+    print(texto)
+    if diag:
+        (db.BASE / "diagnostico.txt").write_text(texto, encoding="utf-8")
+        print(f"\nGuardado en {db.BASE / 'diagnostico.txt'}")
