@@ -2,7 +2,7 @@
 {% block titulo %}{{ eq.clave }}{% endblock %}
 {% block contenido %}
 <p><a href="javascript:history.back()">← Volver</a></p>
-<div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{% if eq.so and 'deducido' in eq.so %}<span class="chip prob" style="margin-bottom:6px">≈ Sistema operativo no confirmado: AD no lo informa y se deduce por la OU{% for r in regs if r.fuente == 'ad' %} ({{ r.detalle.get('OU') }}){% endfor %}</span><br>{% endif %}{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% if eq.vm_encendido %} · último encendido {{ eq.vm_encendido|fecha }} (hace {{ eq.vm_encendido|dias }} días){% elif eq.vm_estado %} · último encendido: sin dato{% endif %}{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}<br>Hostname: <b>{{ eq.hostname or '—' }}</b>{% if eq.vm_nombre %} · VM en vCenter: <b>{{ eq.vm_nombre }}</b>{% endif %}
+<div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{% if eq.so and 'deducido' in eq.so %}<span class="chip prob" style="margin-bottom:6px">≈ Sistema operativo no confirmado: AD no lo informa y se deduce por la OU{% for r in regs if r.fuente == 'ad' %} ({{ r.detalle.get('OU') }}){% endfor %}</span><br>{% endif %}{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% if eq.vm_encendido %} · último encendido {{ eq.vm_encendido|fecha }} (hace {{ eq.vm_encendido|dias }} días){% elif eq.vm_estado %} · último encendido: sin dato{% endif %}{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}<br>Hostname: <b>{{ eq.hostname or '—' }}</b>{% if eq.vm_nombre %} · VM en vCenter: <b>{{ eq.vm_nombre }}</b>{% endif %}{% if eq.ou %} · OU: <b>{{ eq.ou }}</b>{% endif %}
 <br>Dominio: <b>{{ eq.dominio or 'sin dominio' }}</b> ({{ 'propio' if eq.en_dominio else 'fuera de dominio' }}) · {{ 'En el parque activo' if eq.parque else 'Fuera del parque' }} · {{ eq.so_familia }}</div></div></div>
 <div class="controles">
   {% for nombre, col, app in controles %}{% set e = eq[col] %}
@@ -10,11 +10,12 @@
   {% endfor %}
   <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
 </div>
-{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores or eq.a_cubrir or eq.excluidos %}
+{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores or eq.a_cubrir or eq.excluidos or eq.sin_uso %}
 <div class="tarjeta" style="margin-bottom:16px"><h2>Observaciones</h2>
 <ul style="margin:6px 0 0;padding-left:18px">
 {% if eq.faltantes %}<li>Le falta: <b>{{ eq.faltantes }}</b></li>{% endif %}
 {% if eq.problemas %}<li>Problemas: {{ eq.problemas }}</li>{% endif %}
+{% if eq.sin_uso %}<li><b>En OU sin asignar</b> ({{ eq.ou }}): equipo en stock, fuera del parque. No requiere SentinelOne ni Patch Manager{% if eq.en_s1 or eq.en_patch %}; tiene agente instalado, así que esa licencia es recuperable{% endif %}.</li>{% endif %}
 {% if eq.baja %}<li><b>Declarado dado de baja</b> por infraestructura: no cuenta en el parque ni en los hallazgos. Si sigue figurando en alguna aplicación, quitarlo de ahí.</li>{% endif %}
 {% if eq.excluidos and not eq.baja %}<li>Controles excluidos por infraestructura: <b>{{ eq.excluidos }}</b>.</li>{% endif %}
 {% if eq.a_cubrir %}<li>Linux: <b>{{ eq.a_cubrir }}</b> hoy no contemplado en la licencia (a cubrir, no es una brecha).</li>{% endif %}

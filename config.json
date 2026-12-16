@@ -13,5 +13,6 @@
   "dias_parque_activo": 90,
   "dias_historial": 90,
   "ou_sistema": {"linux": "Linux"},
+  "ou_sin_uso": ["sin asignar"],
   "excluir_plantillas_vcenter": true
 }

@@ -102,6 +102,8 @@ def generar(raw):
                       "LastLogonDate": f_ad(hace(random.randint(120, 400) if viejo else random.randint(0, 20))),
                       "Enabled": "False" if random.random() < .04 else "True",
                       "OU": f"OU={random.choice(['PC_Demo', 'PC_Notebook_Demo'])},DC=demo,DC=local"})
+    filas.append({"Name": "STOCKDEMO01", "OperatingSystem": "Windows 11 Pro", "LastLogonDate": f_ad(hace(2)),   # en stock
+                  "Enabled": "True", "OU": "OU=Sin_Asignar,OU=PC_Demo,DC=demo,DC=local"})
     filas.append({"Name": "LNXDEMO01", "OperatingSystem": "", "LastLogonDate": "", "Enabled": "True",   # Linux unido a AD, sin SO
                   "OU": "OU=Linux,OU=Server_Sucursales,DC=demo,DC=local"})
     viejo = pcs[19]["serie"] + "-F"   # equipo físico reinstalado: el nombre viejo sigue en AD y Patch
@@ -129,6 +131,7 @@ def generar(raw):
     filas.append(s1row(pcs[3]["n"], pcs[3]["so"], pcs[3]["ip"], "desktop", pcs[3]["serie"], 60))      # duplicado
     filas.append(s1row("DEMO00009X-OLD", pcs[8]["so"], pcs[8]["ip"], "desktop", pcs[8]["serie"], 90))   # misma serie, otro nombre
     filas.append(s1row("PC-INVITADO-01", "Windows 11 Pro", "10.10.9.9", "laptop", "INV0001", 2, "WORKGROUP"))  # fuera de inventario
+    filas.append(s1row("STOCKDEMO01", "Windows 11 Pro", "10.10.9.50", "desktop", "STK0001", 1))   # en stock pero con agente
     for i in range(1, 11):   # equipos de otro dominio (fuera de dominio)
         filas.append(s1row(f"FACDEMO{i:02d}", "Windows 10 Pro", f"10.20.0.{i}", "desktop", f"FAC{i:04d}", 1, "FACTURACION"))
     escribir("SentinelOne - copia.csv", enc, filas)

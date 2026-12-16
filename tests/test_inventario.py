@@ -95,7 +95,7 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 275, "275 equipos consolidados")
+check(q("SELECT COUNT(*) FROM equipos") == 276, "276 equipos consolidados")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
@@ -124,6 +124,11 @@ dd = q("SELECT dup_detalle FROM equipos WHERE clave='PREPRODDEMO'")
 check("mismo hostname que SRVDEMO03" in dd and "copia" not in dd, "clon sin renombrar: mismo hostname, no copia")
 check("vCenter" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO03'") or ""), "la VM original del hostname queda limpia")
 check(q("SELECT hostname FROM equipos WHERE clave='PREPRODDEMO'") == "SRVDEMO03", "el clon muestra el hostname que usa")
+st = con.execute("SELECT * FROM equipos WHERE clave='STOCKDEMO01'").fetchone()
+check(st["sin_uso"] == 1 and st["parque"] == 0 and "Sin_Asignar" in st["ou"], "OU sin asignar: fuera del parque")
+check(st["parches"] == "Sin asignar" and not st["faltantes"], "sin asignar: sin licencias ni brechas exigidas")
+check(views.listar_equipos(con, db.cargar_config(), h="sin-asignar-agente")[0] == 1, "sin asignar con agente: licencia recuperable")
+check(views.listar_equipos(con, db.cargar_config(), q="Sin_Asignar")[0] == 1, "búsqueda por OU")
 lx = con.execute("SELECT * FROM equipos WHERE clave='LNXDEMO01'").fetchone()
 check(lx["so_familia"] == "Linux (deducido por OU)" and lx["categoria"] == "Servidor", "sin sistema en AD: Linux deducido por la OU")
 check("deducido" in lx["so"], "el texto aclara que es una deducción")
@@ -270,7 +275,7 @@ for l_ in contratos.listar(con):
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 275, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 276, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")

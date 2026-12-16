@@ -11,7 +11,7 @@ CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manage
              ("Alerta", "alerta", "Nagios"), ("Backup", "backup", "Veeam")]
 
 OK = {"OK", "Activo", "Encendida"}
-NEUTRO = {"No evaluado", "No aplica", "Excluido"}
+NEUTRO = {"No evaluado", "No aplica", "Excluido", "Sin asignar"}
 NO_CONTEMPLADO = {"No contemplado"}
 FALTA = {"Falta", "No está"}
 
@@ -68,6 +68,10 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
+        ("sin-asignar-agente", "En OU sin asignar con agente instalado", "Están en una OU de equipos sin asignar (en stock): no necesitan licencia, pero tienen SentinelOne o Patch Manager. Licencia recuperable.", "advertencia",
+         "COALESCE(sin_uso,0)=1 AND (en_s1=1 OR en_patch=1)"),
+        ("sin-asignar", "Equipos en OU sin asignar", "Equipos en stock según su OU de AD: fuera del parque, sin licencias ni controles exigidos.", "info",
+         "COALESCE(sin_uso,0)=1"),
         ("baja-sigue", "Dados de baja que siguen en las bajadas", "Infraestructura los declaró dados de baja, pero todavía figuran en alguna aplicación: quitarlos de ahí.", "info",
          "baja=1"),
         ("excluidos", "Controles excluidos por infraestructura", "Equipos con un control declarado como 'no requiere' (no cuentan como brecha). Revisar de vez en cuando.", "info",
@@ -217,6 +221,7 @@ def conciliacion(con, cfg):
             SELECT CASE WHEN COALESCE(obsoleto,0)=1 THEN 'reinst'
                         WHEN COALESCE(baja,0)=1 THEN 'baja'
                         WHEN {desinst} THEN 'desinst'
+                        WHEN COALESCE(sin_uso,0)=1 THEN 'sinuso'
                         WHEN COALESCE(parque,0)=0 THEN 'inactivo'
                         WHEN {WINDOWS} THEN 'win'
                         WHEN {LINUX} THEN 'linux'
@@ -228,6 +233,7 @@ def conciliacion(con, cfg):
             ("menos", f"Sin actividad en {dias} días (inactivos)", g("inactivo"), f"/equipos?lic={fuente}&que=fuera"),
             ("menos", "Agente desinstalado", g("desinst"), "/equipos?h=sin-edr") if fuente == "s1" else None,
             ("menos", "Declarados dados de baja", g("baja"), "/equipos?h=baja-sigue"),
+            ("menos", "En OU sin asignar (en stock)", g("sinuso"), "/equipos?h=sin-asignar-agente"),
             ("menos", "Appliance / sistema sin licencia", g("otro"), None),
         ]
         out.append({"fuente": fuente, "app": nombre, "filas": filas, "unicos": unicos, "repetidas": filas - unicos,
@@ -327,9 +333,10 @@ def parque(con, cfg):
         "parque": q("SELECT COUNT(*) FROM equipos WHERE parque=1"),
         "en_dominio": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=1"),
         "fuera": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=0"),
-        "inactivos": q("SELECT COUNT(*) FROM equipos WHERE parque=0 AND activo=0 AND COALESCE(obsoleto,0)=0 AND NOT (cant_fuentes=1 AND en_nagios=1)"),
+        "inactivos": q("SELECT COUNT(*) FROM equipos WHERE parque=0 AND activo=0 AND COALESCE(obsoleto,0)=0 AND COALESCE(sin_uso,0)=0 AND NOT (cant_fuentes=1 AND en_nagios=1)"),
         "red": q("SELECT COUNT(*) FROM equipos WHERE cant_fuentes=1 AND en_nagios=1"),
         "reinstalados": q("SELECT COUNT(*) FROM equipos WHERE obsoleto=1"),
+        "sin_uso": q("SELECT COUNT(*) FROM equipos WHERE COALESCE(sin_uso,0)=1"),
         "dias": cfg.get("dias_parque_activo", 90),
         "propios": ", ".join(cfg.get("dominios_propios", [])),
     }
@@ -367,8 +374,8 @@ def parque(con, cfg):
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que=""):
     where, args = ["1=1"], []
     if q:
-        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ?)")
-        args += [f"%{q}%"] * 6
+        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ?)")
+        args += [f"%{q}%"] * 7
     if cat:
         where.append("categoria=?")
         args.append(cat)

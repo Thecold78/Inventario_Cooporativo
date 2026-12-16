@@ -640,6 +640,17 @@ def reconstruir_equipos(con, cfg):
                 edr = "No contemplado" if alcance == "linux" else "No aplica"
             if parches == "Falta":
                 parches = "No contemplado" if alcance == "linux" else "No aplica"
+        # OU de AD y equipos en una OU de "sin asignar" (en stock: no requieren licencias ni controles)
+        ou = next((json.loads(r["detalle"]).get("OU") for r in f.get("ad", []) if json.loads(r["detalle"]).get("OU")), None)
+        norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())  # noqa
+        sin_uso = int(bool(ou) and any(norm(x) and norm(x) in norm(parte)
+                                       for x in cfg.get("ou_sin_uso", ["sin asignar"]) for parte in ou.split("/")))
+        if sin_uso:
+            if edr == "Falta":
+                edr = "Sin asignar"
+            if parches == "Falta":
+                parches = "Sin asignar"
+
         # Estados declarados por infraestructura: el control queda "Excluido" y no es brecha
         exc = excs.get(clave, {})
         baja = int("Baja" in exc)
@@ -661,13 +672,13 @@ def reconstruir_equipos(con, cfg):
                             if json.loads(r["detalle"]).get("Último encendido")), default=None)
         apagada = vm_estado in ("Apagada", "Suspendida")
         exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
-        if clave in reinstalados or baja:   # registro viejo o dado de baja: no se le exige nada
+        if clave in reinstalados or baja or sin_uso:   # registro viejo, baja o sin asignar: no se le exige nada
             exigidos = []
         for c in exigidos:
             e = estados[c]
             if e == "Falta":
                 faltan.append(c)
-            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido"):
+            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido", "Sin asignar"):
                 problemas.append(f"{c}: {e}")
 
         if "ad" not in f:
@@ -722,14 +733,14 @@ def reconstruir_equipos(con, cfg):
         en_dominio = int(bool(dominio) and dominio in propios)
         activo = int(vm_estado == "Encendida" or any(reciente(ult(fu), dias_parque) for fu in ("ad", "s1", "patch")))
         solo_red = set(f) == {"nagios"}
-        parque = int(activo and not solo_red and not obsoleto and not baja)
+        parque = int(activo and not solo_red and not obsoleto and not baja and not sin_uso)
         familia = "Red / sin sistema" if solo_red and not so else so_familia(so)
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
                        obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja,
-                       hostname, vm_nombre)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?)""", (
+                       hostname, vm_nombre, ou, sin_uso)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -738,8 +749,8 @@ def reconstruir_equipos(con, cfg):
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
-            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja else None, excluidos, baja,
-            hostname, vm_nombre))
+            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
+            hostname, vm_nombre, ou, sin_uso))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
