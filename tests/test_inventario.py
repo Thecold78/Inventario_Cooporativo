@@ -226,7 +226,7 @@ a1 = agentes["SentinelOne"]
 check(a1["reportan"] + a1["no_reportan"] + a1["sin_fecha"] == a1["instalados"], "reportan + no reportan = instalados")
 pe = next(f for f in contr if f["herr"] == "Patch Manager" and f["tipo"] == "Estaciones")
 contratos.guardar(con, "Patch Manager", "Estaciones", "1.000", "")
-contratos.guardar(con, "Patch Manager", "Servidores", 1, 1)
+contratos.guardar(con, "Patch Manager", "Servidores", 1, None)
 contratos.guardar(con, "SentinelOne", "Total", n_s1 + 500, None)
 contr, alertas, _ = views.licencias_contratadas(con, cfg)
 F = {(f["herr"], f["tipo"]): f for f in contr}
