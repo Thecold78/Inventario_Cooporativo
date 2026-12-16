@@ -23,6 +23,7 @@ import importar  # noqa: E402
 import views  # noqa: E402
 import cruce  # noqa: E402
 import excepciones as exc  # noqa: E402
+import contratos  # noqa: E402
 import json  # noqa: E402
 import datetime  # noqa: E402
 
@@ -168,6 +169,7 @@ try:
     base = {"request": None, "pendientes": [], "hay_datos": True}
     _kk = views.kpis(con)
     _kk["nec"] = views.parque(con, cfg)[0]["nec"]
+    _kk["alertas"] = []
     env.get_template("resumen.html").render(**base, pagina="resumen", k=_kk, cob=views.cobertura(con, cfg),
                                             apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg))
     env.get_template("equipos.html").render(**base, pagina="equipos", total=total, filas=filas, titulo_h="x",
@@ -214,6 +216,23 @@ tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
 check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
 check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "filtro por dominio informado")
 
+# 4a2) licencias contratadas
+contr, alertas = views.licencias_contratadas(con)
+check(all(f["estado"] == "Sin cargar" for f in contr) and not alertas, "sin contrato cargado: sin alertas")
+pe = next(f for f in contr if f["herr"] == "Patch Manager" and f["tipo"] == "Estaciones")
+contratos.guardar(con, "Patch Manager", "Estaciones", "1.000", "")
+contratos.guardar(con, "Patch Manager", "Servidores", 1, 1)
+contratos.guardar(con, "SentinelOne", "Total", pe["necesarias"] + 500, None)
+contr, alertas = views.licencias_contratadas(con)
+F = {(f["herr"], f["tipo"]): f for f in contr}
+check(F[("Patch Manager", "Estaciones")]["contratadas"] == 1000 and F[("Patch Manager", "Estaciones")]["clase"] == "ok", "contratadas con separador de miles")
+check(F[("Patch Manager", "Servidores")]["estado"] == "Agotadas" and len(alertas) == 1, "agotadas genera alerta")
+check(F[("Patch Manager", "Estaciones")]["en_uso"] == F[("Patch Manager", "Estaciones")]["en_bajada"], "sin dato de consola usa la bajada")
+check(F[("Patch Manager", "Servidores")]["consola"] == 1, "dato de consola")
+s1t = F[("SentinelOne", "Total")]
+check(s1t["necesarias"] == k["nec"]["windows"], "SentinelOne total necesita todo el parque Windows")
+contratos.guardar(con, "Patch Manager", "Servidores", "", "")
+
 # 4b) análisis de cruce
 a = cruce.analizar(con)
 check(sum(c["n"] for c in a["combinaciones"]) == 272, "combinaciones suman el total")
@@ -227,8 +246,9 @@ try:
     env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
                                            excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con))
+    k["alertas"] = views.licencias_contratadas(con)[1]
     env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic,
-                                           conc=views.conciliacion(con, cfg))
+                                           conc=views.conciliacion(con, cfg), contr=views.licencias_contratadas(con)[0])
     ok += 1
 except NameError:
     pass

@@ -1,4 +1,5 @@
 {% set n = k.nec %}
+{% if k.alertas %}<a class="licalerta" href="/parque#contratadas">⚠ <b>Licencias:</b> {{ k.alertas|join(' · ') }}</a>{% endif %}
 <a class="licbox" href="/parque">
   <div class="lic-tit">Licencias necesarias · SentinelOne + Patch Manager</div>
   <div class="lic-num">

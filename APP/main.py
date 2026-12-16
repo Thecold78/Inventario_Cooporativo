@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import contratos
 import cruce
 import db
 import excepciones as exc
@@ -65,6 +66,7 @@ def resumen(request: Request):
     try:
         kk = views.kpis(con)
         kk["nec"] = views.parque(con, cfg)[0]["nec"]
+        kk["alertas"] = views.licencias_contratadas(con)[1]
         return render(request, "resumen.html", ctx(
             request, con, pagina="resumen", k=kk, cob=views.cobertura(con, cfg),
             apps=views.por_aplicacion(con), bajadas=views.bajadas(con),
@@ -212,14 +214,31 @@ def apagar():
     return {"ok": True}
 
 
+@app.post("/licencias")
+async def guardar_licencias(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        for herr, tipos in contratos.TIPOS.items():
+            for tipo in tipos:
+                k = f"{herr}|{tipo}"
+                if f"c|{k}" in f:
+                    contratos.guardar(con, herr, tipo, f.get(f"c|{k}"), f.get(f"u|{k}"))
+    finally:
+        con.close()
+    return RedirectResponse("/parque#contratadas", status_code=303)
+
+
 @app.get("/parque", response_class=HTMLResponse)
 def ver_parque(request: Request):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
         k, fuera_por, por_so, lic = views.parque(con, cfg)
+        contr, alertas = views.licencias_contratadas(con)
+        k["alertas"] = alertas
         return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so,
-                                                  lic=lic, conc=views.conciliacion(con, cfg)))
+                                                  lic=lic, conc=views.conciliacion(con, cfg), contr=contr))
     finally:
         con.close()
 

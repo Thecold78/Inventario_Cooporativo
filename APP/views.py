@@ -2,6 +2,7 @@
 import json
 from datetime import datetime
 
+import contratos
 import db
 
 PRENDIDA = "COALESCE(vm_estado,'') NOT IN ('Apagada','Suspendida')"
@@ -234,6 +235,50 @@ def conciliacion(con, cfg):
                     "win": g("win"), "linux": g("linux"), "en_uso": g("win") + g("linux"),
                     "cuadra": unicos == sum(grupos.values())})
     return out
+
+
+AGENTE = {"SentinelOne": "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado'", "Patch Manager": "en_patch=1"}
+CAT_TIPO = {"Estaciones": "categoria != 'Servidor'", "Servidores": "categoria = 'Servidor'", "Total": "1=1"}
+
+
+def licencias_contratadas(con):
+    """Contratadas vs en uso vs lo que necesita el parque, por herramienta y tipo de licencia."""
+    q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
+    cargadas = contratos.leer(con)
+    filas, alertas = [], []
+    for herr, tipos in contratos.TIPOS.items():
+        ag = AGENTE[herr]
+        for tipo in tipos:
+            cat = CAT_TIPO[tipo]
+            necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {cat}")
+            linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {cat}")
+            en_bajada = q(f"SELECT COUNT(*) FROM equipos WHERE {ag} AND {cat}")
+            recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {ag} AND {cat} AND COALESCE(parque,0)=0")
+            c = cargadas.get((herr, tipo), {})
+            contratadas, consola = c.get("contratadas"), c.get("en_uso_consola")
+            en_uso = consola if consola is not None else en_bajada
+            f = {"herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola, "en_bajada": en_bajada,
+                 "en_uso": en_uso, "necesarias": necesarias, "linux": linux, "recuperables": recuperables,
+                 "actualizado": c.get("actualizado")}
+            if contratadas:
+                f["disponibles"] = contratadas - en_uso
+                f["ocupacion"] = round(100 * en_uso / contratadas)
+                f["saldo"] = contratadas - necesarias
+                if en_uso >= contratadas:
+                    f["estado"], f["clase"] = "Agotadas", "falta"
+                elif f["saldo"] < 0:
+                    f["estado"], f["clase"] = f"No alcanzan: faltan {-f['saldo']}", "falta"
+                elif f["ocupacion"] >= 90:
+                    f["estado"], f["clase"] = f"Quedan {f['disponibles']}", "prob"
+                else:
+                    f["estado"], f["clase"] = "Alcanzan", "ok"
+                if f["clase"] != "ok":
+                    alertas.append(f"{herr} {tipo.lower()}: {f['estado'].lower()} "
+                                   f"({en_uso} en uso de {contratadas} contratadas; el parque necesita {necesarias})")
+            else:
+                f["estado"], f["clase"] = "Sin cargar", "na"
+            filas.append(f)
+    return filas, alertas
 
 
 def filtro_lic(lid, que):

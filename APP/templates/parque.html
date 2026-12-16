@@ -11,6 +11,27 @@
 <a class="btn sec" href="/equipos.csv?parq=1">Exportar parque (CSV)</a></div>
 {% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
 {% include "_licencias.html" %}
+<div class="tarjeta" id="contratadas" style="margin-bottom:16px"><h2>Licencias contratadas</h2>
+<p class="nota">Lo contratado contra lo que está en uso y lo que necesita el parque (Windows; Linux aparte, hoy no contemplado). Si se agotan, los equipos nuevos quedan sin cobertura. Se carga a mano y se guarda sólo en esta PC.</p>
+<table><tr><th>Herramienta</th><th>Tipo</th><th class="num">Contratadas</th><th class="num">En uso<span class="info" data-tip="Lo que muestra la consola si lo cargaste; si no, los agentes que trae la bajada.">i</span></th><th>Ocupación</th><th class="num">Disponibles</th><th class="num">Necesita el parque</th><th class="num">Recuperables<span class="info" data-tip="Agentes instalados en equipos fuera del parque (inactivos, reinstalados, bajas): liberarlos devuelve licencias.">i</span></th><th>Estado</th></tr>
+{% for f in contr %}<tr>
+<td><b>{{ f.herr }}</b></td><td>{{ f.tipo }}</td>
+<td class="num">{{ f.contratadas if f.contratadas else '—' }}</td>
+<td class="num">{{ f.en_uso }}<br><small style="color:var(--tx3)">{{ 'consola' if f.consola is not none else 'según bajada' }}</small></td>
+<td style="min-width:140px">{% if f.contratadas %}<div class="ocup"><span class="{{ 's-falta' if f.ocupacion >= 100 else ('s-prob' if f.ocupacion >= 90 else 's-ok') }}" style="width:{{ [f.ocupacion,100]|min }}%"></span></div><small>{{ f.ocupacion }} %</small>{% endif %}</td>
+<td class="num">{{ f.disponibles if f.contratadas else '—' }}</td>
+<td class="num"><a href="/equipos?parq=1&cat={{ 'Servidor' if f.tipo == 'Servidores' else ('Estación' if f.tipo == 'Estaciones' else '') }}">{{ f.necesarias }}</a>{% if f.linux %}<br><small style="color:var(--tx3)">+{{ f.linux }} Linux</small>{% endif %}</td>
+<td class="num">{{ f.recuperables }}</td>
+<td><span class="chip {{ f.clase }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[f.clase] }} {{ f.estado }}</span></td>
+</tr>{% endfor %}</table>
+<details style="margin-top:12px"><summary style="cursor:pointer;color:var(--acento)">Cargar o actualizar licencias contratadas</summary>
+<form method="post" action="/licencias" style="margin-top:10px">
+<table><tr><th>Herramienta</th><th>Tipo</th><th>Contratadas</th><th>En uso según la consola (opcional)</th></tr>
+{% for f in contr %}<tr><td>{{ f.herr }}</td><td>{{ f.tipo }}</td>
+<td><input name="c|{{ f.herr }}|{{ f.tipo }}" value="{{ f.contratadas or '' }}" inputmode="numeric" style="width:110px" class="campo"></td>
+<td><input name="u|{{ f.herr }}|{{ f.tipo }}" value="{{ f.consola if f.consola is not none else '' }}" inputmode="numeric" style="width:110px" class="campo">{% if f.actualizado %} <small style="color:var(--tx3)">actualizado {{ f.actualizado|fecha }}</small>{% endif %}</td></tr>{% endfor %}
+</table><button class="btn" style="margin-top:10px">Guardar</button></form></details>
+</div>
 <div class="tarjeta" style="margin-bottom:16px"><h2>¿Cómo se llega a estos números?</h2>
 <p class="nota">Paso a paso, desde las filas de cada bajada hasta las licencias en uso. Por eso la consola de cada herramienta muestra un número distinto al de este reporte.</p>
 <div class="conc">
