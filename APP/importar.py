@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import db
+import excepciones as exc_mod
 
 EXTENSIONES = {".csv", ".txt", ".tsv", ".xlsx"}
 VACIOS = {"", "n/a", "na", "-", "none", "null", "not defined", "never", "nunca"}
@@ -499,6 +500,7 @@ def reconstruir_equipos(con, cfg):
     esperados = cfg["controles_esperados"]
     propios = [d.upper() for d in cfg.get("dominios_propios", ["VITAL"])]
     dias_parque = cfg.get("dias_parque_activo", 90)
+    excs = exc_mod.activas(con)
     con.execute("DELETE FROM equipos")
     por_clave = {}
     for r in con.execute("SELECT * FROM registros ORDER BY fuente"):
@@ -596,6 +598,18 @@ def reconstruir_equipos(con, cfg):
                 edr = "No contemplado" if alcance == "linux" else "No aplica"
             if parches == "Falta":
                 parches = "No contemplado" if alcance == "linux" else "No aplica"
+        # Estados declarados por infraestructura: el control queda "Excluido" y no es brecha
+        exc = excs.get(clave, {})
+        baja = int("Baja" in exc)
+        if "EDR" in exc:
+            edr = "Excluido"
+        if "Parches" in exc:
+            parches = "Excluido"
+        if "Alerta" in exc:
+            alerta = "Excluido"
+        if "Backup" in exc:
+            backup = "Excluido"
+        excluidos = ", ".join(c for c in ("Baja", "EDR", "Parches", "Alerta", "Backup") if c in exc) or None
         a_cubrir = [c for c, e in (("EDR", edr), ("Parches", parches)) if e == "No contemplado"]
         estados = {"EDR": edr, "Parches": parches, "Alerta": alerta, "Backup": backup}
         faltan, problemas = [], []
@@ -604,13 +618,13 @@ def reconstruir_equipos(con, cfg):
                              if json.loads(r["detalle"]).get("Último encendido")), None)
         apagada = vm_estado in ("Apagada", "Suspendida")
         exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
-        if clave in reinstalados:   # registro viejo: no se le exige nada, hay que quitarlo
+        if clave in reinstalados or baja:   # registro viejo o dado de baja: no se le exige nada
             exigidos = []
         for c in exigidos:
             e = estados[c]
             if e == "Falta":
                 faltan.append(c)
-            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica"):
+            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido"):
                 problemas.append(f"{c}: {e}")
 
         if "ad" not in f:
@@ -648,13 +662,13 @@ def reconstruir_equipos(con, cfg):
         en_dominio = int(bool(dominio) and dominio in propios)
         activo = int(vm_estado == "Encendida" or any(reciente(ult(fu), dias_parque) for fu in ("ad", "s1", "patch")))
         solo_red = set(f) == {"nagios"}
-        parque = int(activo and not solo_red and not obsoleto)
+        parque = int(activo and not solo_red and not obsoleto and not baja)
         familia = "Red / sin sistema" if solo_red and not so else so_familia(so)
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
-                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?)""", (
+                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -663,7 +677,7 @@ def reconstruir_equipos(con, cfg):
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
-            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados else None))
+            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja else None, excluidos, baja))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
@@ -680,6 +694,13 @@ def serie_fisica(clave, regs):
     if m and re.search(r"\d", m.group(1)):
         return m.group(1)
     return None
+
+
+def recalcular(con, cfg=None):
+    """Recalcula los equipos con los registros ya importados (sin releer raw)."""
+    resolver_claves(con)
+    reconstruir_equipos(con, cfg or db.cargar_config())
+    con.commit()
 
 
 def recalcular_si_hace_falta(con, cfg=None):

@@ -10,7 +10,7 @@ CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manage
              ("Alerta", "alerta", "Nagios"), ("Backup", "backup", "Veeam")]
 
 OK = {"OK", "Activo", "Encendida"}
-NEUTRO = {"No evaluado", "No aplica"}
+NEUTRO = {"No evaluado", "No aplica", "Excluido"}
 NO_CONTEMPLADO = {"No contemplado"}
 FALTA = {"Falta", "No está"}
 
@@ -25,6 +25,11 @@ def clase_estado(e):
     if e in NO_CONTEMPLADO:
         return "nc"
     return "prob"
+
+
+def where_hallazgo(hid, where):
+    """Los equipos dados de baja sólo aparecen en su propio hallazgo."""
+    return where if hid == "baja-sigue" else f"({where}) AND COALESCE(baja,0)=0"
 
 
 def hallazgos_def(cfg):
@@ -62,6 +67,10 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
+        ("baja-sigue", "Dados de baja que siguen en las bajadas", "Infraestructura los declaró dados de baja, pero todavía figuran en alguna aplicación: quitarlos de ahí.", "info",
+         "baja=1"),
+        ("excluidos", "Controles excluidos por infraestructura", "Equipos con un control declarado como 'no requiere' (no cuentan como brecha). Revisar de vez en cuando.", "info",
+         "excluidos IS NOT NULL AND COALESCE(baja,0)=0"),
         ("sin-clasificar", "Equipos sin clasificar", "No se pudo saber si son servidores o estaciones (sin sistema operativo en ninguna fuente).", "info",
          "categoria='Sin clasificar'"),
     ]
@@ -70,6 +79,7 @@ def hallazgos_def(cfg):
 def hallazgos(con, cfg):
     out = []
     for hid, titulo, desc, sev, where in hallazgos_def(cfg):
+        where = where_hallazgo(hid, where)
         n = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {where}").fetchone()[0]
         out.append({"id": hid, "titulo": titulo, "desc": desc, "sev": sev, "n": n})
     return out
@@ -100,8 +110,8 @@ def cobertura(con, cfg):
             if nombre not in cfg["controles_esperados"].get(cat, []):
                 continue
             ok = prob = falta = 0
-            filtro = (" AND COALESCE(obsoleto,0)=0" if nombre in cfg.get("controles_vm_apagada", ["Backup"])
-                      else " AND COALESCE(obsoleto,0)=0 AND " + PRENDIDA)
+            filtro = (" AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0" if nombre in cfg.get("controles_vm_apagada", ["Backup"])
+                      else " AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0 AND " + PRENDIDA)
             for (e, n) in con.execute(f"SELECT {col}, COUNT(*) FROM equipos WHERE categoria=?{filtro} GROUP BY {col}", (cat,)):
                 c = clase_estado(e)
                 if c == "ok":
@@ -253,7 +263,7 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     if h:
         for hid, titulo, _, _, w in hallazgos_def(cfg):
             if hid == h:
-                where.append(f"({w})")
+                where.append(f"({where_hallazgo(hid, w)})")
                 titulo_h = titulo
     if falta in ("ad", "vcenter", "s1", "patch", "nagios", "veeam"):
         where.append(f"en_{falta}=0")

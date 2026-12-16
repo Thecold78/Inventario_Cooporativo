@@ -9,11 +9,13 @@
   {% endfor %}
   <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
 </div>
-{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores or eq.a_cubrir %}
+{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores or eq.a_cubrir or eq.excluidos %}
 <div class="tarjeta" style="margin-bottom:16px"><h2>Observaciones</h2>
 <ul style="margin:6px 0 0;padding-left:18px">
 {% if eq.faltantes %}<li>Le falta: <b>{{ eq.faltantes }}</b></li>{% endif %}
 {% if eq.problemas %}<li>Problemas: {{ eq.problemas }}</li>{% endif %}
+{% if eq.baja %}<li><b>Declarado dado de baja</b> por infraestructura: no cuenta en el parque ni en los hallazgos. Si sigue figurando en alguna aplicación, quitarlo de ahí.</li>{% endif %}
+{% if eq.excluidos and not eq.baja %}<li>Controles excluidos por infraestructura: <b>{{ eq.excluidos }}</b>.</li>{% endif %}
 {% if eq.a_cubrir %}<li>Linux: <b>{{ eq.a_cubrir }}</b> hoy no contemplado en la licencia (a cubrir, no es una brecha).</li>{% endif %}
 {% if eq.obsoleto %}<li><b>Equipo reinstalado:</b> este registro es viejo. El vigente es <a href="/equipo/{{ eq.vigente|urlencode }}">{{ eq.vigente }}</a>. No conecta hace <b>{{ eq.dias_sin_conexion if eq.dias_sin_conexion is not none else '?' }} días</b> y ocupa licencia: quitarlo de las aplicaciones donde figura (abajo).</li>
 {% elif eq.duplicado %}<li>Duplicado: {{ eq.dup_detalle }}</li>{% endif %}
@@ -21,6 +23,18 @@
 {% if eq.fuera_inventario %}<li>No figura en Active Directory ni en vCenter.</li>{% endif %}
 </ul></div>
 {% endif %}
+<div class="tarjeta" style="margin-bottom:16px"><h2>Estado declarado por infraestructura</h2>
+<p class="nota">Si un control no corresponde a este equipo (por ejemplo, no requiere monitoreo) o el equipo está dado de baja, declaralo acá. Deja de contar como brecha y se respeta en cada importación. Se guarda sólo en esta PC.</p>
+{% if excs %}<table style="margin-bottom:12px"><tr><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
+{% for x in excs %}<tr><td><span class="chip na">⊘ {{ x.descripcion }}</span>{% if not x.vigente %} <span class="chip prob">vencido</span>{% endif %}</td><td>{{ x.motivo or '—' }}</td><td>{{ x.responsable or '—' }}</td><td>{{ x.creada|fecha }}</td><td>{{ x.vence or 'sin vencimiento' }}</td>
+<td><form method="post" action="/excepcion/{{ x.id }}/quitar"><input type="hidden" name="volver" value="/equipo/{{ eq.clave|urlencode }}"><button class="btn sec">Quitar</button></form></td></tr>{% endfor %}</table>{% endif %}
+<form class="filtros" method="post" action="/equipo/{{ eq.clave|urlencode }}/excepcion" style="margin:0">
+  <select name="control">{% for k, v in opciones.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <input name="motivo" placeholder="Motivo (ej. equipo de laboratorio)" style="min-width:260px">
+  <input name="responsable" placeholder="Responsable">
+  <label style="color:var(--tx2);font-size:13px">Vence <input type="date" name="vence"></label>
+  <button class="btn">Declarar</button>
+</form></div>
 <h2 style="margin:6px 0 10px">Lo que dice cada aplicación</h2>
 {% for r in regs %}
 <div class="tarjeta fuente"><h3>{{ r.app }} <span class="tag">{{ r.nombre }}</span>{% if r.clave_origen != r.clave %}<span class="tag" data-tip="El nombre no coincide; se unió por {{ 'UUID de la VM' if r.uuid else 'nombre de VM en vCenter' }}">unido por {{ 'UUID' if r.uuid else 'nombre de VM' }}</span>{% endif %}{% if r.estado %}<span class="chip {{ clase(r.estado) if r.estado not in ('Habilitado','UP','Encendida') else 'ok' }}">{{ r.estado }}</span>{% endif %}</h3>

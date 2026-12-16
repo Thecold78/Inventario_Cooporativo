@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Estados declarados{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Estados declarados</h1><div class="sub">Lo que infraestructura declaró para cada equipo: controles que no corresponden o equipos dados de baja. Se guarda sólo en esta PC (no se sube a GitHub). Para declarar uno nuevo, abrí el equipo y usá "Estado declarado".</div></div></div>
+<div class="tabla-wrap"><table>
+<tr><th>Equipo</th><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
+{% for x in filas %}<tr>
+<td><a href="/equipo/{{ x.clave|urlencode }}"><b>{{ x.clave }}</b></a>{% if not x.figura %}<br><small style="color:var(--tx3)">ya no figura en las bajadas</small>{% endif %}</td>
+<td><span class="chip na">⊘ {{ x.descripcion }}</span>{% if not x.vigente %} <span class="chip prob">vencido</span>{% endif %}</td>
+<td>{{ x.motivo or '—' }}</td><td>{{ x.responsable or '—' }}</td><td>{{ x.creada|fecha }}</td><td>{{ x.vence or 'sin vencimiento' }}</td>
+<td><form method="post" action="/excepcion/{{ x.id }}/quitar"><input type="hidden" name="volver" value="/excepciones"><button class="btn sec">Quitar</button></form></td>
+</tr>{% else %}<tr><td colspan="7" class="vacio">Todavía no hay estados declarados.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

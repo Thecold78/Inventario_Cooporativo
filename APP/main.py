@@ -2,6 +2,7 @@
 import csv
 import io
 from pathlib import Path
+from urllib.parse import parse_qs, quote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
@@ -10,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 
 import cruce
 import db
+import excepciones as exc
 import importar as imp
 import views
 
@@ -98,7 +100,7 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
@@ -116,7 +118,8 @@ def equipo(request: Request, clave: str):
         if not eq:
             return RedirectResponse("/equipos")
         return render(request, "equipo.html", ctx(
-            request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES))
+            request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
+            excs=exc.listar(con, clave), opciones=exc.CONTROLES))
     finally:
         con.close()
 
@@ -128,6 +131,46 @@ def hallazgos(request: Request):
     try:
         return render(request, "hallazgos.html", ctx(
             request, con, pagina="hallazgos", hall=views.hallazgos(con, cfg)))
+    finally:
+        con.close()
+
+
+async def leer_form(request):
+    """Lee un formulario sin depender de python-multipart."""
+    cuerpo = (await request.body()).decode("utf-8", errors="replace")
+    return {k: v[0] for k, v in parse_qs(cuerpo, keep_blank_values=True).items()}
+
+
+@app.post("/equipo/{clave}/excepcion")
+async def declarar(request: Request, clave: str):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        exc.agregar(con, clave, f.get("control", ""), f.get("motivo", ""), f.get("responsable", ""), f.get("vence") or None)
+        imp.recalcular(con)
+    finally:
+        con.close()
+    return RedirectResponse(f"/equipo/{quote(clave)}", status_code=303)
+
+
+@app.post("/excepcion/{exc_id}/quitar")
+async def quitar_excepcion(request: Request, exc_id: int):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        exc.quitar(con, exc_id)
+        imp.recalcular(con)
+    finally:
+        con.close()
+    volver = f.get("volver") or "/excepciones"
+    return RedirectResponse(volver if volver.startswith("/") else "/excepciones", status_code=303)
+
+
+@app.get("/excepciones", response_class=HTMLResponse)
+def ver_excepciones(request: Request):
+    con = db.conectar()
+    try:
+        return render(request, "excepciones.html", ctx(request, con, pagina="excepciones", filas=exc.listar(con)))
     finally:
         con.close()
 

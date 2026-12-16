@@ -22,7 +22,9 @@ import db  # noqa: E402
 import importar  # noqa: E402
 import views  # noqa: E402
 import cruce  # noqa: E402
+import excepciones as exc  # noqa: E402
 import json  # noqa: E402
+import datetime  # noqa: E402
 
 ok = 0
 
@@ -170,7 +172,8 @@ try:
                                             f={"q": "", "cat": "", "h": "", "falta": ""}, fuentes=db.FUENTES,
                                             esp=cfg["controles_esperados"], esp_ap=cfg["controles_vm_apagada"],
                                             hall=views.hallazgos_def(cfg), qs="")
-    env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES)
+    env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
+                                           excs=[], opciones=exc.CONTROLES)
     env.get_template("hallazgos.html").render(**base, pagina="hallazgos", hall=views.hallazgos(con, cfg))
     ok += 1
 except ImportError:
@@ -213,10 +216,49 @@ txt = "\n".join(cruce.resumen_texto(con))
 check("DEMO0" not in txt and "SRVDEMO" not in txt, "el resumen no muestra nombres de equipos")
 try:
     env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
+    env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con))
+    env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
+                                           excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES)
     env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic)
     ok += 1
 except NameError:
     pass
+
+# 4b2) estados declarados por infraestructura
+srv_sin = con.execute("SELECT clave FROM equipos WHERE categoria='Servidor' AND alerta='Falta' AND COALESCE(baja,0)=0 LIMIT 1").fetchone()["clave"]
+antes = views.hallazgos(con, cfg)
+n_antes = {x["id"]: x["n"] for x in antes}
+exc.agregar(con, srv_sin, "Alerta", "laboratorio", "infra")
+importar.recalcular(con)
+check(q(f"SELECT alerta FROM equipos WHERE clave='{srv_sin}'") == "Excluido", "control excluido")
+check("Alerta" not in (q(f"SELECT faltantes FROM equipos WHERE clave='{srv_sin}'") or ""), "excluido no es brecha")
+n_desp = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
+check(n_desp["srv-sin-alerta"] == n_antes["srv-sin-alerta"] - 1, "sale del hallazgo de monitoreo")
+check(n_desp["excluidos"] == n_antes["excluidos"] + 1, "aparece en excluidos")
+pc = con.execute("SELECT clave FROM equipos WHERE parque=1 AND categoria='Estación' LIMIT 1").fetchone()["clave"]
+p_antes = views.parque(con, cfg)[0]["parque"]
+exc.agregar(con, pc, "Baja", "robado")
+importar.recalcular(con)
+check(q(f"SELECT parque FROM equipos WHERE clave='{pc}'") == 0 and views.parque(con, cfg)[0]["parque"] == p_antes - 1, "baja sale del parque")
+check({x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["baja-sigue"] == 1, "baja que sigue en las bajadas")
+ayer = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+exc.agregar(con, srv_sin, "Alerta", "vencida", vence=ayer)
+importar.recalcular(con)
+check(q(f"SELECT alerta FROM equipos WHERE clave='{srv_sin}'") == "Falta", "excepción vencida deja de aplicar")
+for x in exc.listar(con):
+    exc.quitar(con, x["id"])
+importar.recalcular(con)
+check(views.parque(con, cfg)[0]["parque"] == p_antes and not exc.listar(con), "quitar excepciones vuelve todo atrás")
+# las excepciones sobreviven a una reimportación
+exc.agregar(con, srv_sin, "Alerta", "laboratorio")
+con.close()
+importar.importar()
+con = db.conectar()
+check(con.execute(f"SELECT alerta FROM equipos WHERE clave='{srv_sin}'").fetchone()[0] == "Excluido", "se respeta al reimportar")
+for x in exc.listar(con):
+    exc.quitar(con, x["id"])
+importar.recalcular(con)
+q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
 
 # 4c) base de una versión anterior: se recalcula sola
 con.execute("UPDATE equipos SET parque=NULL, so_familia=NULL, obsoleto=NULL")
