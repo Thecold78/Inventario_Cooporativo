@@ -8,13 +8,41 @@
 {% else %}
 {% include "_licencias.html" %}
 <div class="kpis">
-  <a class="kpi" href="/equipos"><div class="et">Equipos únicos<span class="info" data-tip="Todos los equipos distintos que aparecen en al menos una bajada (incluye red, inactivos y registros viejos). No es el número de licencias: ese está en el recuadro de arriba.">i</span></div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · {{ k.apagadas }} apagadas</div></a>
+  <a class="kpi" href="#desglose" onclick="document.getElementById('desglose').open=true"><div class="et">Equipos únicos<span class="info" data-tip="Todos los equipos distintos que aparecen en al menos una bajada (incluye red, inactivos y registros viejos). Un equipo que está en varias aplicaciones cuenta una sola vez. Clic para ver cómo se forma.">i</span></div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · {{ k.apagadas }} apagadas · <u>cómo se forma</u></div></a>
   <a class="kpi" href="/equipos?cat=Servidor"><div class="et">Servidores</div><div class="v">{{ k.servidores }}</div><div class="d">físicos y virtuales</div></a>
   <a class="kpi" href="/equipos?cat=Estación"><div class="et">Estaciones</div><div class="v">{{ k.estaciones }}</div><div class="d">PC y notebooks</div></a>
   <a class="kpi" href="/equipos?h=duplicados"><div class="et">Duplicados<span class="info" data-tip="Equipos que aparecen más de una vez en una misma aplicación, o con la misma serie y otro nombre (reinstalados).">i</span></div><div class="v">{{ k.duplicados }}</div><div class="d">{{ k.reinstalados }} reinstalados</div></a>
   <a class="kpi" href="/equipos?h=fuera-inventario"><div class="et">Fuera de inventario<span class="info" data-tip="Aparecen en alguna herramienta pero no en Active Directory ni en vCenter (otros dominios, red, Linux físicos).">i</span></div><div class="v">{{ k.fuera }}</div><div class="d">ni en AD ni en vCenter</div></a>
   <a class="kpi" href="/equipos?h=sin-clasificar"><div class="et">Sin clasificar<span class="info" data-tip="Ninguna bajada informa su sistema operativo; en general son equipos de red que sólo están en Nagios.">i</span></div><div class="v">{{ k.sin_clasificar }}</div><div class="d">sin sistema operativo</div></a>
 </div>
+<details class="tarjeta desglose" id="desglose">
+<summary><h2>¿Cómo se forma el total de {{ "{:,}".format(desg.total).replace(",", ".") }} equipos únicos?</h2></summary>
+<p class="nota">No es la suma de las bajadas: un mismo equipo suele estar en varias aplicaciones (AD, SentinelOne, Patch Manager…) y se cuenta una sola vez. Clic en cada número para ver los equipos.</p>
+<div class="grilla g2">
+  <div>
+    <h3>1. De la suma de las bajadas a los equipos únicos</h3>
+    <table class="conc">
+      {% for a in desg.apps %}<tr><td>{{ a.nombre }}</td><td class="num">{{ "{:,}".format(a.equipos).replace(",", ".") }}</td></tr>{% endfor %}
+      <tr class="sub"><td><b>Suma de equipos por aplicación</b></td><td class="num"><b>{{ "{:,}".format(desg.suma_apps).replace(",", ".") }}</b></td></tr>
+      <tr><td>− El mismo equipo contado en más de una aplicación</td><td class="num">−{{ "{:,}".format(desg.repetidos).replace(",", ".") }}</td></tr>
+      <tr class="tot"><td><b>= Equipos únicos</b></td><td class="num"><b>{{ "{:,}".format(desg.total).replace(",", ".") }}</b></td></tr>
+    </table>
+    <p class="nota">Cuántas aplicaciones tiene cada equipo:
+      {% for c in desg.por_cant %}<b>{{ c.n }}</b> en {{ c.apps }}{{ ' aplicación' if c.apps == 1 else ' aplicaciones' }}{{ ' · ' if not loop.last }}{% endfor %}.
+      Por ejemplo, un equipo que está en AD, SentinelOne y Patch Manager suma 3 en la suma de arriba y 1 en el total.
+      {% if desg.filas != desg.suma_apps %}Las filas de los archivos son {{ "{:,}".format(desg.filas).replace(",", ".") }}: la diferencia son registros repetidos dentro de una misma bajada (por ejemplo, Nagios repite un host por cada alerta).{% endif %}
+      El detalle de qué combinaciones hay está en <a href="/cruce">Cruce</a>.</p>
+  </div>
+  <div>
+    <h3>2. Qué son esos equipos</h3>
+    <table class="conc">
+      {% for g in desg.grupos %}<tr><td>{{ g.titulo }}<span class="info" data-tip="{{ g.desc }}">i</span></td><td class="num"><a href="/equipos?h=total-{{ g.id }}">{{ "{:,}".format(g.n).replace(",", ".") }}</a></td></tr>{% endfor %}
+      <tr class="tot"><td><b>= Equipos únicos</b></td><td class="num"><b>{{ "{:,}".format(desg.total).replace(",", ".") }}</b></td></tr>
+    </table>
+    <p class="nota">Inactivo = sin conexión en los últimos {{ desg.dias }} días. El parque activo incluye appliances y equipos sin sistema, que no piden licencia; por eso es algo mayor que el total del recuadro de licencias.</p>
+  </div>
+</div>
+</details>
 <div class="grilla g2">
   <div class="tarjeta">
     <h2>Cobertura por control</h2>

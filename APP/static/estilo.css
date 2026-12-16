@@ -195,3 +195,14 @@ td.conex div.dest{font-weight:700}
 .novedades .ver{flex:0 0 70px;font-weight:700;font-variant-numeric:tabular-nums}
 .novedades li:first-child .ver::after{content:"actual";display:block;font-size:11px;font-weight:600;color:var(--acento)}
 .pie a{color:inherit;text-decoration:underline dotted}
+
+/* Desglose del total */
+details.desglose{margin-bottom:18px}
+details.desglose summary{cursor:pointer;list-style:none}
+details.desglose summary::-webkit-details-marker{display:none}
+details.desglose summary h2{display:inline}
+details.desglose summary h2::before{content:"▸ ";color:var(--tx3)}
+details.desglose[open] summary h2::before{content:"▾ "}
+details.desglose h3{font-size:13px;margin:14px 0 8px;color:var(--tx2)}
+table.conc .num{text-align:right;font-variant-numeric:tabular-nums}
+table.conc tr.sub td,table.conc tr.tot td{border-top:1px solid var(--borde)}

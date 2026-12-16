@@ -129,6 +129,10 @@ check(st["sin_uso"] == 1 and st["parque"] == 0 and "Sin_Asignar" in st["ou"], "O
 check(st["parches"] == "Sin asignar" and not st["faltantes"], "sin asignar: sin licencias ni brechas exigidas")
 check(views.listar_equipos(con, db.cargar_config(), h="sin-asignar-agente")[0] == 1, "sin asignar con agente: licencia recuperable")
 check(views.listar_equipos(con, db.cargar_config(), q="Sin_Asignar")[0] == 1, "búsqueda por OU")
+dg = views.desglose_total(con, db.cargar_config())
+check(sum(g["n"] for g in dg["grupos"]) == dg["total"], "desglose: los grupos suman el total de equipos únicos")
+check(dg["suma_apps"] - dg["repetidos"] == dg["total"] and dg["suma_apps"] == sum(a["equipos"] for a in dg["apps"]), "desglose: suma por aplicación − repetidos = total")
+check(all(views.listar_equipos(con, db.cargar_config(), h="total-" + g["id"])[0] == g["n"] for g in dg["grupos"]), "desglose: cada link lista la misma cantidad")
 _, fl, _ = views.listar_equipos(con, db.cargar_config(), h="edr-problema")
 check(fl and all("conexiones" in x for x in fl), "última conexión por aplicación en la lista")
 check(all(x["conexiones"] and x["conexiones"][0]["fuente"] == "s1" for x in fl), "en S1 sin contacto, SentinelOne va primero")
@@ -199,7 +203,7 @@ try:
     _kk["alertas"] = []
     _kk["agentes"] = views.licencias_contratadas(con, cfg)[2]
     env.get_template("resumen.html").render(**base, pagina="resumen", k=_kk, cob=views.cobertura(con, cfg),
-                                            apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg))
+                                            apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg), desg=views.desglose_total(con, cfg))
     env.get_template("equipos.html").render(**base, pagina="equipos", total=total, filas=filas, titulo_h="x",
                                             f={"q": "", "cat": "", "h": "", "falta": ""}, fuentes=db.FUENTES,
                                             esp=cfg["controles_esperados"], esp_ap=cfg["controles_vm_apagada"],

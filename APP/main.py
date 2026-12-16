@@ -70,7 +70,7 @@ def resumen(request: Request):
         _, kk["alertas"], kk["agentes"] = views.licencias_contratadas(con, cfg)
         return render(request, "resumen.html", ctx(
             request, con, pagina="resumen", k=kk, cob=views.cobertura(con, cfg),
-            apps=views.por_aplicacion(con), bajadas=views.bajadas(con),
+            apps=views.por_aplicacion(con), bajadas=views.bajadas(con), desg=views.desglose_total(con, cfg),
             hall=[h for h in views.hallazgos(con, cfg) if h["n"]][:6]))
     finally:
         con.close()

@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.14.0 (16/12/2026)
+## Versión actual: 0.14.1 (16/12/2026)
+- 0.14.1: **"¿Cómo se forma el total de equipos únicos?"** en el Resumen (clic en la tarjeta Equipos únicos). Muestra la suma de equipos por aplicación menos los que se repiten entre aplicaciones, y el total separado en parque activo, solo red (Nagios), reinstalados, dados de baja, OU sin asignar e inactivos, cada uno con link a la lista.
 - 0.14.0: Columna **Última conexión** en Equipos: hace cuántos días se conectó cada equipo a SentinelOne, Patch Manager y AD, en rojo cuando pasa el límite (30 días los agentes, 90 AD). En los hallazgos "SentinelOne sin contacto", "Agente de parches sin contacto" y "Cuentas inactivas en AD" la lista se ordena del que lleva más tiempo sin conectar al más reciente, con esa aplicación primero. El CSV suma `dias_s1`, `dias_patch` y `dias_ad`. Pantalla **Novedades** (clic en la versión, abajo a la izquierda) con este registro de cambios.
 - 0.13.1: Los equipos fuera de dominio (por ejemplo FACTURACION), que por diseño solo están en SentinelOne o Patch Manager, ya no se marcan como "Fuera de inventario". Siguen en el parque y se les exige EDR y parches.
 - 0.13.0: Columna **OU (AD)** en Equipos, detalle y CSV; la búsqueda encuentra por OU. Equipos en una **OU de "sin asignar"** (`ou_sin_uso` en config.json, sin distinguir mayúsculas, espacios ni guiones bajos) quedan fuera del parque: no piden licencia de SentinelOne ni de Patch Manager y no son brecha. Si tienen agente, la licencia cuenta como recuperable. Hallazgos "En OU sin asignar con agente instalado" y "Equipos en OU sin asignar", indicador en Parque y paso propio en "¿Cómo se llega a estos números?".

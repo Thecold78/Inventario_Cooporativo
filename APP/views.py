@@ -91,6 +91,37 @@ def hallazgos(con, cfg):
     return out
 
 
+# Cómo se forma el total de equipos únicos: cada equipo cae en un solo grupo (el primero que cumple)
+GRUPOS_TOTAL = [
+    ("parque", "En el parque activo", "Equipos en uso: los que piden licencia (recuadro de arriba) más los appliances y equipos sin sistema."),
+    ("red", "Solo en Nagios (red)", "Switches, firewalls y otros dispositivos que solo están en la bajada de Nagios. No son equipos con sistema."),
+    ("reinst", "Registros viejos de reinstalados", "Misma serie con otro nombre: el registro viejo sigue cargado en alguna aplicación."),
+    ("baja", "Declarados dados de baja", "Marcados como dados de baja en Estados declarados, pero siguen en alguna bajada."),
+    ("sinuso", "En OU sin asignar (en stock)", "Equipos guardados según su OU de AD."),
+    ("inactivo", "Inactivos (sin actividad en el período)", "Sin conexión a AD, SentinelOne ni Patch Manager en el período del parque, y no son VMs encendidas."),
+]
+GRUPO_SQL = """CASE WHEN COALESCE(baja,0)=1 THEN 'baja'
+                    WHEN COALESCE(obsoleto,0)=1 THEN 'reinst'
+                    WHEN COALESCE(sin_uso,0)=1 THEN 'sinuso'
+                    WHEN cant_fuentes=1 AND en_nagios=1 THEN 'red'
+                    WHEN parque=1 THEN 'parque'
+                    ELSE 'inactivo' END"""
+
+
+def desglose_total(con, cfg):
+    """Desglose del total de equipos únicos: por situación y por cantidad de aplicaciones en que aparece."""
+    total = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
+    n = dict(con.execute(f"SELECT {GRUPO_SQL}, COUNT(*) FROM equipos GROUP BY 1").fetchall())
+    grupos = [{"id": g, "titulo": t, "desc": d, "n": n.get(g, 0)} for g, t, d in GRUPOS_TOTAL]
+    por_cant = [{"apps": a, "n": c} for a, c in con.execute(
+        "SELECT cant_fuentes, COUNT(*) FROM equipos GROUP BY cant_fuentes ORDER BY cant_fuentes")]
+    suma_apps = sum(x["apps"] * x["n"] for x in por_cant)
+    apps = por_aplicacion(con)
+    return {"total": total, "grupos": grupos, "por_cant": por_cant, "suma_apps": suma_apps,
+            "repetidos": suma_apps - total, "apps": apps,
+            "filas": sum(a["registros"] for a in apps), "dias": cfg.get("dias_parque_activo", 90)}
+
+
 def kpis(con):
     q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
     return {
@@ -381,6 +412,13 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
         where.append("categoria=?")
         args.append(cat)
     titulo_h = None
+    if h.startswith("total-"):
+        g = next((x for x in GRUPOS_TOTAL if x[0] == h[6:]), None)
+        if g:
+            where.append(f"({GRUPO_SQL})=?")
+            args.append(g[0])
+            titulo_h = f"Equipos únicos: {g[1].lower()}"
+        h = ""
     if h:
         for hid, titulo, _, _, w in hallazgos_def(cfg):
             if hid == h:
