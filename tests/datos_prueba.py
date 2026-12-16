@@ -87,6 +87,9 @@ def generar(raw):
                       "LastLogonDate": f_ad(hace(random.randint(120, 400) if viejo else random.randint(0, 20))),
                       "Enabled": "False" if random.random() < .04 else "True",
                       "OU": f"OU={random.choice(['PC_Demo', 'PC_Notebook_Demo'])},DC=demo,DC=local"})
+    viejo = pcs[19]["serie"] + "-F"   # equipo físico reinstalado: el nombre viejo sigue en AD y Patch
+    filas.append({"Name": viejo, "OperatingSystem": "Windows 10 Pro", "LastLogonDate": f_ad(hoy - timedelta(days=200)),
+                  "Enabled": "True", "OU": "OU=PC_Demo,DC=demo,DC=local"})
     escribir("Active_Directory - copia.csv", enc, filas, bom=True)
 
     # SentinelOne
@@ -123,6 +126,9 @@ def generar(raw):
                           "Hora del último contacto": f_es(hace(random.randint(0, 40))), "Versión del agente": "11.4",
                           "Oficina remota": "Oficina_Demo", "Dirección IP": s["ip"]})
     filas.append(dict(filas[5]))  # duplicado
+    filas.append({"Nombre del equipo": pcs[19]["serie"] + "-F", "Nombre del dominio": "DEMO", "Sistema operativo": "Windows 10 Pro",
+                  "Estado del agente": "Instalado satisfactoriamente", "Hora del último contacto": f_es(hoy - timedelta(days=150)),
+                  "Oficina remota": "Oficina_Demo", "Dirección IP": "10.10.0.99"})
     for i in range(1, 6):   # otro dominio, sólo 5 de 10 con parches
         filas.append({"Nombre del equipo": f"FACDEMO{i:02d}", "Nombre del dominio": "FACTURACION", "Sistema operativo": "Windows 10 Pro",
                       "Estado del agente": "Instalado satisfactoriamente", "Hora del último contacto": f_es(hace(1)),

@@ -15,6 +15,7 @@
   <a class="kpi" href="/equipos?parq=1&dom=en"><div class="et">En dominio</div><div class="v">{{ k.en_dominio }}</div><div class="d">{{ k.pct_dom }}% del parque</div></a>
   <a class="kpi" href="/equipos?parq=1&dom=fuera"><div class="et">Fuera de dominio</div><div class="v">{{ k.fuera }}</div><div class="d">{{ 100 - k.pct_dom if k.parque else 0 }}% del parque</div></a>
   <a class="kpi" href="/equipos?parq=0"><div class="et">Inactivos (excluidos)</div><div class="v">{{ k.inactivos }}</div><div class="d">sin actividad en {{ k.dias }} días</div></a>
+  <a class="kpi" href="/equipos?h=reinstalados"><div class="et">Reinstalados (excluidos)</div><div class="v">{{ k.reinstalados }}</div><div class="d">registro viejo, ocupa licencia</div></a>
   <a class="kpi" href="/cruce"><div class="et">Red (excluidos)</div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
 </div>
 <div class="grilla g2">
@@ -33,7 +34,7 @@
 {% else %}<tr><td colspan="2" class="vacio">Todo el parque está en dominio.</td></tr>{% endfor %}</table></div>
 </div>
 <div class="tarjeta" style="margin-top:16px"><h2>Licencias a cubrir: SentinelOne y Patch Manager</h2>
-<p class="nota">Todo equipo del parque debe tener EDR y sistema de parcheo. <b>A cubrir</b>: equipos del parque. <b>Hoy</b>: los que ya tienen el agente. <b>Faltan</b>: licencias a adquirir. <b>Recuperables</b>: agentes instalados en equipos fuera del parque (inactivos).</p>
+<p class="nota">Todo equipo del parque debe tener EDR y sistema de parcheo. <b>A cubrir</b>: equipos del parque. <b>Hoy</b>: los que ya tienen el agente. <b>Faltan</b>: licencias a adquirir. <b>Recuperables</b>: agentes en equipos fuera del parque: inactivos o registros viejos de equipos reinstalados.</p>
 <table><tr><th>Herramienta</th><th>Alcance</th><th class="num">A cubrir</th><th class="num">Hoy</th><th class="num">Faltan</th><th class="num">Recuperables</th></tr>
 {% for l in lic if l.contemplado %}{{ fila(l) }}{% endfor %}
 <tr><td colspan="6" style="padding-top:16px;color:var(--tx2);font-size:12px;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--borde)">Linux · hoy no contemplado en la licencia, a cubrir</td></tr>

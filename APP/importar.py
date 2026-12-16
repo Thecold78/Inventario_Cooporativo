@@ -458,12 +458,26 @@ def reconstruir_equipos(con, cfg):
     for r in con.execute("SELECT * FROM registros ORDER BY fuente"):
         por_clave.setdefault(r["clave"], []).append(dict(r))
 
-    # series físicas repetidas con nombres distintos (ej. equipo renombrado)
-    serie_claves = {}
+    # Equipos físicos reinstalados: el nombre es SERIE-sufijo (5CD0318KLQ-NV / 5CD0318KLQ-U).
+    # Misma serie con varios nombres = mismo equipo; el que se conectó último es el vigente.
+    reinstalados = {}       # clave obsoleta -> (clave vigente, días sin conexión)
+    grupos = {}
     for clave, regs in por_clave.items():
-        for r in regs:
-            if r["serie"] and not r["uuid"]:
-                serie_claves.setdefault(r["serie"].upper(), set()).add(clave)
+        sf = serie_fisica(clave, regs)
+        if sf:
+            act = max((r["ultimo_contacto"] for r in regs if r["fuente"] in ("s1", "patch", "ad") and r["ultimo_contacto"]), default="")
+            grupos.setdefault(sf, []).append((act, clave))
+    for sf, miembros in grupos.items():
+        if len(miembros) < 2:
+            continue
+        miembros.sort(reverse=True)
+        vigente = miembros[0][1]
+        for act, clave in miembros[1:]:
+            dias_sc = (datetime.now() - datetime.strptime(act, "%Y-%m-%d %H:%M")).days if act else None
+            reinstalados[clave] = (vigente, dias_sc)
+    anteriores = {}
+    for obs, (vig, _) in reinstalados.items():
+        anteriores.setdefault(vig, []).append(obs)
 
     orden = ["ad", "vcenter", "s1", "patch", "nagios", "veeam"]
     for clave, regs in por_clave.items():
@@ -527,6 +541,8 @@ def reconstruir_equipos(con, cfg):
         vm_estado = next((r["estado"] for r in f.get("vcenter", []) if r["estado"]), None)
         apagada = vm_estado in ("Apagada", "Suspendida")
         exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
+        if clave in reinstalados:   # registro viejo: no se le exige nada, hay que quitarlo
+            exigidos = []
         for c in exigidos:
             e = estados[c]
             if e == "Falta":
@@ -544,11 +560,12 @@ def reconstruir_equipos(con, cfg):
             ad_estado = "Activo"
 
         dups = [f"{db.FUENTES[fu][0]} ×{len(rs)}" for fu, rs in f.items() if len(rs) > 1]
-        for r in regs:
-            if r["serie"] and not r["uuid"]:
-                otros = serie_claves.get(r["serie"].upper(), set()) - {clave}
-                if otros:
-                    dups.append("Misma serie que " + ", ".join(sorted(otros)))
+        obsoleto = clave in reinstalados
+        vigente, dias_sc = reinstalados.get(clave, (None, None))
+        if obsoleto:
+            donde = ", ".join(db.FUENTES[fu][0] for fu in f)
+            dups.append(f"Reinstalado: el equipo vigente es {vigente}. Este no conecta hace "
+                        f"{dias_sc if dias_sc is not None else '?'} días. Quitar de: {donde}")
         ultimo = max((r["ultimo_contacto"] for r in regs if r["ultimo_contacto"]), default=None)
 
         # Dominio: AD (DC= de la OU) y si no, lo que informan SentinelOne o Patch Manager
@@ -568,25 +585,43 @@ def reconstruir_equipos(con, cfg):
         en_dominio = int(bool(dominio) and dominio in propios)
         activo = int(vm_estado == "Encendida" or any(reciente(ult(fu), dias_parque) for fu in ("ad", "s1", "patch")))
         solo_red = set(f) == {"nagios"}
-        parque = int(activo and not solo_red)
+        parque = int(activo and not solo_red and not obsoleto)
         familia = "Red / sin sistema" if solo_red and not so else so_familia(so)
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
-                       fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?)""", (
+                       fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
+                       obsoleto, vigente, dias_sin_conexion, anteriores)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
             int(bool(dups)), "; ".join(dict.fromkeys(dups)) or None,
             ", ".join(faltan) or None, "; ".join(problemas) or None,
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
-            dominio, en_dominio, activo, parque, familia))
+            dominio, en_dominio, activo, parque, familia,
+            int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None))
+
+
+_SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
+
+
+def serie_fisica(clave, regs):
+    """Serie del equipo físico: la que informa SentinelOne o, si no, el nombre SERIE-sufijo."""
+    if any(r["fuente"] == "vcenter" or r["uuid"] for r in regs):
+        return None
+    for r in regs:
+        if r["serie"] and not r["uuid"] and re.search(r"\d", r["serie"]):
+            return r["serie"].upper().replace(" ", "")
+    m = _SERIE_NOMBRE.match(clave or "")
+    if m and re.search(r"\d", m.group(1)):
+        return m.group(1)
+    return None
 
 
 def recalcular_si_hace_falta(con, cfg=None):
     """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
     los equipos con los registros ya importados, sin volver a leer raw."""
-    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL").fetchone()[0]
+    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL").fetchone()[0]
     if not n:
         return False
     cfg = cfg or db.cargar_config()

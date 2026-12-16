@@ -43,7 +43,7 @@
 <tr><th>Equipo</th><th>Categoría</th><th>Sistema operativo</th><th class="c">AD</th><th class="c">vCenter</th><th class="c">Sentinel</th><th class="c">Parches</th><th class="c">Nagios</th><th class="c">Backup</th><th>Brechas</th></tr>
 {% for e in filas %}
 <tr>
-  <td><a href="/equipo/{{ e.clave|urlencode }}"><b>{{ e.clave }}</b></a>{% if e.duplicado %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">duplicado</span>{% endif %}<br><small style="color:var(--tx3)">{{ e.ip or '' }}</small></td>
+  <td><a href="/equipo/{{ e.clave|urlencode }}"><b>{{ e.clave }}</b></a>{% if e.obsoleto %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">reinstalado · {{ e.dias_sin_conexion if e.dias_sin_conexion is not none else '?' }} días sin conectar</span><br><small style="color:var(--tx3)">vigente: <a href="/equipo/{{ e.vigente|urlencode }}">{{ e.vigente }}</a></small>{% elif e.duplicado %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">duplicado</span>{% endif %}{% if e.anteriores %} <span class="tag" data-tip="Nombres anteriores todavía cargados: {{ e.anteriores }}">tiene registro viejo</span>{% endif %}<br><small style="color:var(--tx3)">{{ e.ip or '' }}</small></td>
   <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Sólo se le exige backup.">⏻ {{ e.vm_estado|lower }}</span>{% endif %}</td>
   <td style="max-width:240px">{{ e.so or '—' }}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
   {{ celda(e.en_ad, e.ad_estado, 'Active Directory') }}
@@ -52,7 +52,7 @@
   {{ celda(e.en_patch, e.parches, 'Patch Manager', 'Parches' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
   {{ celda(e.en_nagios, e.alerta, 'Nagios', 'Alerta' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
   {{ celda(e.en_veeam, e.backup, 'Veeam', 'Backup' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
-  <td>{% if e.faltantes %}<span class="chip falta">✘ {{ e.faltantes }}</span> {% endif %}{% if e.problemas %}<span class="chip prob" data-tip="{{ e.problemas }}">! {{ e.problemas.split(';')|length }} problema(s)</span>{% endif %}{% if not e.faltantes and not e.problemas %}<span class="chip ok">✔ completo</span>{% endif %}</td>
+  <td>{% if e.obsoleto %}<span class="chip prob" data-tip="{{ e.dup_detalle }}">↺ quitar: {{ e.dup_detalle.split('Quitar de: ')[-1] }}</span>{% elif e.faltantes %}<span class="chip falta">✘ {{ e.faltantes }}</span> {% endif %}{% if e.problemas %}<span class="chip prob" data-tip="{{ e.problemas }}">! {{ e.problemas.split(';')|length }} problema(s)</span>{% endif %}{% if not e.faltantes and not e.problemas and not e.obsoleto %}<span class="chip ok">✔ completo</span>{% endif %}</td>
 </tr>
 {% else %}<tr><td colspan="10" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
 </table></div>

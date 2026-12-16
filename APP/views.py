@@ -27,7 +27,7 @@ def clase_estado(e):
 def hallazgos_def(cfg):
     d, dad = cfg["dias_sin_contacto"], cfg["dias_ad_inactivo"]
     usuarios = "categoria IN ('Servidor','Estación')"
-    pr = " AND " + PRENDIDA
+    pr = " AND " + PRENDIDA + " AND COALESCE(obsoleto,0)=0"
     return [
         ("srv-sin-alerta", "Servidores sin monitoreo", "No figuran en Nagios: si se caen, nadie se entera.", "critico",
          "categoria='Servidor' AND alerta='Falta'" + pr),
@@ -45,6 +45,8 @@ def hallazgos_def(cfg):
          f"parches='Falta' AND {usuarios}" + pr),
         ("parches-problema", "Agente de parches con error o sin contacto", f"Agente mal instalado o sin contacto hace más de {d} días.", "advertencia",
          "parches IN ('Agente con error','Sin contacto')" + pr),
+        ("reinstalados", "Equipos reinstalados que siguen cargados", "Misma serie con otro nombre: el registro viejo no conecta y ocupa una licencia. Quitarlo de las aplicaciones indicadas.", "serio",
+         "obsoleto=1"),
         ("duplicados", "Equipos duplicados", "El mismo equipo aparece más de una vez en una aplicación, o la misma serie tiene dos nombres.", "advertencia",
          "duplicado=1"),
         ("fuera-inventario", "Fuera de inventario", "Aparecen en alguna herramienta pero no en Active Directory ni en vCenter.", "advertencia",
@@ -78,6 +80,7 @@ def kpis(con):
         "virtuales": q("SELECT COUNT(*) FROM equipos WHERE en_vcenter=1"),
         "apagadas": q("SELECT COUNT(*) FROM equipos WHERE vm_estado IN ('Apagada','Suspendida')"),
         "duplicados": q("SELECT COUNT(*) FROM equipos WHERE duplicado=1"),
+        "reinstalados": q("SELECT COUNT(*) FROM equipos WHERE obsoleto=1"),
         "fuera": q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1"),
         "completos": q("SELECT COUNT(*) FROM equipos WHERE faltantes IS NULL AND problemas IS NULL AND categoria!='Sin clasificar'"),
     }
@@ -92,7 +95,8 @@ def cobertura(con, cfg):
             if nombre not in cfg["controles_esperados"].get(cat, []):
                 continue
             ok = prob = falta = 0
-            filtro = "" if nombre in cfg.get("controles_vm_apagada", ["Backup"]) else " AND " + PRENDIDA
+            filtro = (" AND COALESCE(obsoleto,0)=0" if nombre in cfg.get("controles_vm_apagada", ["Backup"])
+                      else " AND COALESCE(obsoleto,0)=0 AND " + PRENDIDA)
             for (e, n) in con.execute(f"SELECT {col}, COUNT(*) FROM equipos WHERE categoria=?{filtro} GROUP BY {col}", (cat,)):
                 c = clase_estado(e)
                 if c == "ok":
@@ -178,8 +182,9 @@ def parque(con, cfg):
         "parque": q("SELECT COUNT(*) FROM equipos WHERE parque=1"),
         "en_dominio": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=1"),
         "fuera": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=0"),
-        "inactivos": q("SELECT COUNT(*) FROM equipos WHERE parque=0 AND activo=0 AND cant_fuentes>0 AND NOT (cant_fuentes=1 AND en_nagios=1)"),
+        "inactivos": q("SELECT COUNT(*) FROM equipos WHERE parque=0 AND activo=0 AND COALESCE(obsoleto,0)=0 AND NOT (cant_fuentes=1 AND en_nagios=1)"),
         "red": q("SELECT COUNT(*) FROM equipos WHERE cant_fuentes=1 AND en_nagios=1"),
+        "reinstalados": q("SELECT COUNT(*) FROM equipos WHERE obsoleto=1"),
         "dias": cfg.get("dias_parque_activo", 90),
         "propios": ", ".join(cfg.get("dominios_propios", [])),
     }
@@ -235,10 +240,13 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
             nombres = {"cubrir": "a cubrir", "hoy": "cubiertos hoy", "faltan": "sin licencia", "fuera": "en uso fuera del parque"}
             d = {i: f"{n} · {c}" for i, n, c, *_ in LICENCIAS}
             titulo_h = f"{d[lic]}: {nombres[que]}"
+    orden = "(faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave"
+    if h == "reinstalados":
+        orden = "dias_sin_conexion DESC, clave"
     sql = " AND ".join(where)
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
     filas = [dict(r) for r in con.execute(
-        f"SELECT * FROM equipos WHERE {sql} ORDER BY (faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave LIMIT {int(limite)}", args)]
+        f"SELECT * FROM equipos WHERE {sql} ORDER BY {orden} LIMIT {int(limite)}", args)]
     return total, filas, titulo_h
 
 

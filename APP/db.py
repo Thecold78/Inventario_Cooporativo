@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -82,7 +82,11 @@ CREATE TABLE IF NOT EXISTS equipos (
     en_dominio INTEGER,           -- 1 si el dominio está en dominios_propios
     activo INTEGER,               -- actividad dentro de dias_parque_activo o VM encendida
     parque INTEGER,               -- cuenta para el parque (activo y no es sólo un equipo de red)
-    so_familia TEXT
+    so_familia TEXT,
+    obsoleto INTEGER,             -- 1 = registro viejo de un equipo físico reinstalado (misma serie)
+    vigente TEXT,                 -- nombre vigente de ese equipo
+    dias_sin_conexion INTEGER,    -- días desde la última conexión del registro viejo
+    anteriores TEXT               -- en el vigente: nombres viejos que siguen cargados
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -98,7 +102,8 @@ CREATE TABLE IF NOT EXISTS importaciones (
 
 
 NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "INTEGER"),
-                   ("activo", "INTEGER"), ("parque", "INTEGER"), ("so_familia", "TEXT")]
+                   ("activo", "INTEGER"), ("parque", "INTEGER"), ("so_familia", "TEXT"),
+                   ("obsoleto", "INTEGER"), ("vigente", "TEXT"), ("dias_sin_conexion", "INTEGER"), ("anteriores", "TEXT")]
 
 
 def cargar_config() -> dict:

@@ -58,13 +58,23 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 270, "270 equipos consolidados")
+check(q("SELECT COUNT(*) FROM equipos") == 271, "271 equipos consolidados")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
 check(q("SELECT en_veeam FROM equipos WHERE clave='SRVDEMO07'") == 1, "Veeam se une por nombre de VM (VM sin DNS)")
-check(q("SELECT COUNT(*) FROM equipos WHERE duplicado=1") == 4, "4 duplicados")
-check(q("SELECT dup_detalle FROM equipos WHERE clave='DEMO00009X-OLD'").startswith("Misma serie"), "duplicado por serie")
+check(q("SELECT COUNT(*) FROM equipos WHERE duplicado=1") == 4, "4 duplicados (2 en una aplicación + 2 reinstalados)")
+check(q("SELECT obsoleto FROM equipos WHERE clave='DEMO00009X-OLD'") == 1, "reinstalado por serie de SentinelOne")
+check(q("SELECT vigente FROM equipos WHERE clave='DEMO00009X-OLD'") == "DEMO00009X-U", "el vigente es el que conecta")
+check(q("SELECT obsoleto FROM equipos WHERE clave='DEMO00009X-U'") == 0, "el vigente no es obsoleto")
+check(q("SELECT anteriores FROM equipos WHERE clave='DEMO00009X-U'") == "DEMO00009X-OLD", "el vigente conoce su nombre viejo")
+check(q("SELECT obsoleto FROM equipos WHERE clave='DEMO00020X-F'") == 1, "reinstalado sólo por el nombre SERIE-sufijo")
+check(q("SELECT dias_sin_conexion FROM equipos WHERE clave='DEMO00020X-F'") in (149, 150), "días sin conexión del viejo")
+check("Quitar de: Active Directory, Patch Manager" in q("SELECT dup_detalle FROM equipos WHERE clave='DEMO00020X-F'"), "dice de dónde quitarlo")
+check(q("SELECT parque FROM equipos WHERE clave='DEMO00009X-OLD'") == 0, "el obsoleto no cuenta en el parque")
+check(q("SELECT obsoleto FROM equipos WHERE clave='SRVDEMO01'") == 0, "las VMs no se agrupan por serie")
+check(q("SELECT faltantes FROM equipos WHERE clave='DEMO00020X-F'") is None, "al obsoleto no se le exigen controles")
+check(views.listar_equipos(con, db.cargar_config(), h="sin-edr", q="DEMO00020X-F")[0] == 0, "el obsoleto no figura como sin EDR")
 check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 15, "15 fuera de inventario (incluye 10 de otro dominio)")
 check(q("SELECT categoria FROM equipos WHERE clave='SWCORE01'") == "Sin clasificar", "switch sin clasificar")
 check(q("SELECT categoria FROM equipos WHERE clave='FISDEMO1'") == "Servidor", "servidor físico")
@@ -123,13 +133,15 @@ check(set(L) == {"s1", "patch", "s1-linux", "patch-linux"}, "sólo licencias de 
 check(L["s1"]["cubrir"] + L["s1-linux"]["cubrir"] == k["parque"], "todo el parque debe tener EDR")
 check(L["patch-linux"]["cubrir"] == q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%'"), "Linux aparte")
 check(L["s1"]["faltan"] == L["s1"]["cubrir"] - L["s1"]["hoy"], "faltan = a cubrir - hoy")
+check(L["s1"]["fuera"] >= 1 and L["patch"]["fuera"] >= 1, "los reinstalados cuentan como recuperables")
+check(views.hallazgos(con, cfg)[[x["id"] for x in views.hallazgos(con, cfg)].index("reinstalados")]["n"] == 2, "hallazgo reinstalados")
 tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
 check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
 check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "filtro por dominio informado")
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 270, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 271, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")
@@ -143,7 +155,7 @@ except NameError:
     pass
 
 # 4c) base de una versión anterior: se recalcula sola
-con.execute("UPDATE equipos SET parque=NULL, so_familia=NULL")
+con.execute("UPDATE equipos SET parque=NULL, so_familia=NULL, obsoleto=NULL")
 con.commit()
 check(importar.recalcular_si_hace_falta(con), "detecta base vieja y recalcula")
 check(views.parque(con, cfg)[0]["parque"] == k["parque"], "parque igual tras recalcular")

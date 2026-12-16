@@ -9,12 +9,14 @@
   {% endfor %}
   <div class="kpi"><div class="et">Active Directory</div><div style="margin-top:6px"><span class="chip {{ clase(eq.ad_estado) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(eq.ad_estado)] }} {{ eq.ad_estado }}</span></div></div>
 </div>
-{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario %}
+{% if eq.faltantes or eq.problemas or eq.duplicado or eq.fuera_inventario or eq.anteriores %}
 <div class="tarjeta" style="margin-bottom:16px"><h2>Observaciones</h2>
 <ul style="margin:6px 0 0;padding-left:18px">
 {% if eq.faltantes %}<li>Le falta: <b>{{ eq.faltantes }}</b></li>{% endif %}
 {% if eq.problemas %}<li>Problemas: {{ eq.problemas }}</li>{% endif %}
-{% if eq.duplicado %}<li>Duplicado: {{ eq.dup_detalle }}</li>{% endif %}
+{% if eq.obsoleto %}<li><b>Equipo reinstalado:</b> este registro es viejo. El vigente es <a href="/equipo/{{ eq.vigente|urlencode }}">{{ eq.vigente }}</a>. No conecta hace <b>{{ eq.dias_sin_conexion if eq.dias_sin_conexion is not none else '?' }} días</b> y ocupa licencia: quitarlo de las aplicaciones donde figura (abajo).</li>
+{% elif eq.duplicado %}<li>Duplicado: {{ eq.dup_detalle }}</li>{% endif %}
+{% if eq.anteriores %}<li>Nombres anteriores de este equipo que siguen cargados: {% for a in eq.anteriores.split(', ') %}<a href="/equipo/{{ a|urlencode }}">{{ a }}</a>{{ ', ' if not loop.last }}{% endfor %}</li>{% endif %}
 {% if eq.fuera_inventario %}<li>No figura en Active Directory ni en vCenter.</li>{% endif %}
 </ul></div>
 {% endif %}
