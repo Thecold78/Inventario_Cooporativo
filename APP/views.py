@@ -161,12 +161,13 @@ def fmt(iso_txt):
 
 
 LINUX = "COALESCE(so_familia,'') LIKE 'Linux%'"
+WINDOWS = "COALESCE(so_familia,'') LIKE 'Windows%'"
 LICENCIAS = [
     # id, herramienta, qué cuenta, universo a cubrir, cubierto hoy, contemplado en la licencia actual
-    ("s1", "SentinelOne", "Todo el parque salvo Linux",
-     "parque=1 AND NOT " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", True),
-    ("patch", "Patch Manager", "Todo el parque salvo Linux",
-     "parque=1 AND NOT " + LINUX, "en_patch=1", True),
+    ("s1", "SentinelOne", "Windows (estaciones y servidores)",
+     "parque=1 AND " + WINDOWS, "en_s1=1 AND edr != 'Desinstalado'", True),
+    ("patch", "Patch Manager", "Windows (estaciones y servidores)",
+     "parque=1 AND " + WINDOWS, "en_patch=1", True),
     ("s1-linux", "SentinelOne", "Linux (hoy no contemplado)",
      "parque=1 AND " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", False),
     ("patch-linux", "Patch Manager", "Linux (hoy no contemplado)",
@@ -202,6 +203,16 @@ def parque(con, cfg):
         SELECT so_familia AS so, COUNT(*) AS total, SUM(en_dominio) AS dom, COUNT(*) - SUM(en_dominio) AS fuera,
                SUM(categoria='Servidor') AS srv, SUM(categoria='Estación') AS est, SUM(en_vcenter) AS vms
         FROM equipos WHERE parque=1 GROUP BY so_familia ORDER BY total DESC""")]
+    nec = {
+        "windows": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS}"),
+        "linux": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX}"),
+        "otros": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND NOT {WINDOWS} AND NOT {LINUX}"),
+    }
+    nec["total"] = nec["windows"] + nec["linux"]
+    for herr, cub in (("s1", "en_s1=1 AND edr != 'Desinstalado'"), ("patch", "en_patch=1")):
+        nec[f"{herr}_hoy"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND {cub}")
+        nec[f"{herr}_faltan"] = nec["total"] - nec[f"{herr}_hoy"]
+    k["nec"] = nec
     lic = []
     for lid, herr, cuenta, univ, cub, contemplado in LICENCIAS:
         a = q(f"SELECT COUNT(*) FROM equipos WHERE {univ}")

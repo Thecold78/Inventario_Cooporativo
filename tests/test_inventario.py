@@ -141,7 +141,9 @@ try:
     env.filters["fecha"] = views.fmt
     env.filters["dias"] = views.dias_desde
     base = {"request": None, "pendientes": [], "hay_datos": True}
-    env.get_template("resumen.html").render(**base, pagina="resumen", k=views.kpis(con), cob=views.cobertura(con, cfg),
+    _kk = views.kpis(con)
+    _kk["nec"] = views.parque(con, cfg)[0]["nec"]
+    env.get_template("resumen.html").render(**base, pagina="resumen", k=_kk, cob=views.cobertura(con, cfg),
                                             apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg))
     env.get_template("equipos.html").render(**base, pagina="equipos", total=total, filas=filas, titulo_h="x",
                                             f={"q": "", "cat": "", "h": "", "falta": ""}, fuentes=db.FUENTES,
@@ -166,7 +168,12 @@ check(sum(s["total"] for s in por_so) == k["parque"], "por sistema suma el parqu
 check(any(d["dominio"] == "FACTURACION" and d["n"] == 10 for d in fuera_por), "10 de FACTURACION")
 L = {l["id"]: l for l in lic}
 check(set(L) == {"s1", "patch", "s1-linux", "patch-linux"}, "sólo licencias de SentinelOne y Patch")
-check(L["s1"]["cubrir"] + L["s1-linux"]["cubrir"] == k["parque"], "todo el parque debe tener EDR")
+N = k["nec"]
+check(N["total"] == N["windows"] + N["linux"], "total = Windows + Linux")
+check(N["total"] + N["otros"] == k["parque"], "lo que no es Windows ni Linux queda aparte")
+check(N["windows"] == L["s1"]["cubrir"] and N["linux"] == L["s1-linux"]["cubrir"], "recuadro coincide con la tabla")
+check(N["s1_faltan"] == L["s1"]["faltan"] + L["s1-linux"]["faltan"], "faltan SentinelOne = Windows + Linux")
+check(L["s1"]["cubrir"] + L["s1-linux"]["cubrir"] + k["nec"]["otros"] == k["parque"], "todo el parque Windows/Linux debe tener EDR")
 check(L["patch-linux"]["cubrir"] == q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%'"), "Linux aparte")
 check(L["s1"]["faltan"] == L["s1"]["cubrir"] - L["s1"]["hoy"], "faltan = a cubrir - hoy")
 check(L["s1"]["fuera"] >= 1 and L["patch"]["fuera"] >= 1, "los reinstalados cuentan como recuperables")

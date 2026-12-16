@@ -143,3 +143,17 @@ pre.log { background: var(--sup2); border: 1px solid var(--borde); border-radius
 #tip { position: fixed; pointer-events: none; background: #191919; color: #fff; padding: 6px 9px; border-radius: 6px; font-size: 12px; z-index: 50; display: none; max-width: 320px; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 
 .tag.apag { background: var(--sup2); color: var(--tx2); border-style: dashed; }
+
+/* Recuadro de licencias necesarias */
+.licbox { display: block; background: var(--sup); border: 1px solid var(--borde); border-left: 0; border-radius: 12px; padding: 18px 22px; margin-bottom: 16px; color: var(--tx); box-shadow: var(--sombra); position: relative; overflow: hidden; }
+.licbox::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--acento); }
+.licbox:hover { text-decoration: none; border-color: var(--acento); }
+.lic-tit { color: var(--tx2); font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; font-weight: 600; }
+.lic-num { display: flex; align-items: flex-end; gap: 34px; margin: 6px 0 8px; flex-wrap: wrap; }
+.lic-num > div { display: flex; flex-direction: column; }
+.lic-big { font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.lic-mid { font-size: 30px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lic-et { color: var(--tx2); font-size: 12.5px; }
+.lic-sep { width: 1px; align-self: stretch; background: var(--borde); }
+.lic-pie { color: var(--tx2); font-size: 13px; }
+.lic-pie b { color: var(--crit-tx); }

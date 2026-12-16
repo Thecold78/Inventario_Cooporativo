@@ -59,8 +59,10 @@ def resumen(request: Request):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
+        kk = views.kpis(con)
+        kk["nec"] = views.parque(con, cfg)[0]["nec"]
         return render(request, "resumen.html", ctx(
-            request, con, pagina="resumen", k=views.kpis(con), cob=views.cobertura(con, cfg),
+            request, con, pagina="resumen", k=kk, cob=views.cobertura(con, cfg),
             apps=views.por_aplicacion(con), bajadas=views.bajadas(con),
             hall=[h for h in views.hallazgos(con, cfg) if h["n"]][:6]))
     finally:

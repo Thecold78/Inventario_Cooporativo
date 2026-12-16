@@ -1,0 +1,16 @@
+{% set n = k.nec %}
+<a class="licbox" href="/parque">
+  <div class="lic-tit">Licencias necesarias · SentinelOne + Patch Manager</div>
+  <div class="lic-num">
+    <div><span class="lic-big">{{ "{:,}".format(n.total).replace(",", ".") }}</span><span class="lic-et">equipos en total</span></div>
+    <div class="lic-sep"></div>
+    <div><span class="lic-mid">{{ "{:,}".format(n.windows).replace(",", ".") }}</span><span class="lic-et">Windows</span></div>
+    <div><span class="lic-mid">{{ "{:,}".format(n.linux).replace(",", ".") }}</span><span class="lic-et">Linux</span></div>
+  </div>
+  <div class="lic-pie">
+    Cada equipo necesita una licencia de cada herramienta.
+    SentinelOne: hoy {{ n.s1_hoy }} · <b>faltan {{ n.s1_faltan }}</b>.
+    Patch Manager: hoy {{ n.patch_hoy }} · <b>faltan {{ n.patch_faltan }}</b>.
+    {% if n.otros %}Appliances / sin sistema (no requieren licencia): {{ n.otros }}.{% endif %}
+  </div>
+</a>

@@ -6,8 +6,9 @@
 {% if not hay_datos %}
 <div class="tarjeta vacio">Todavía no hay datos. Dejá las bajadas en la carpeta <code>raw</code> y presioná <b>Importar ahora</b> en la pantalla <a href="/importar">Importar</a>.</div>
 {% else %}
+{% include "_licencias.html" %}
 <div class="kpis">
-  <a class="kpi" href="/equipos"><div class="et">Equipos únicos</div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · <a href="/equipos?h=vm-apagada">{{ k.apagadas }} apagadas</a></div></a>
+  <a class="kpi" href="/equipos"><div class="et">Equipos únicos</div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · {{ k.apagadas }} apagadas</div></a>
   <a class="kpi" href="/equipos?cat=Servidor"><div class="et">Servidores</div><div class="v">{{ k.servidores }}</div><div class="d">físicos y virtuales</div></a>
   <a class="kpi" href="/equipos?cat=Estación"><div class="et">Estaciones</div><div class="v">{{ k.estaciones }}</div><div class="d">PC y notebooks</div></a>
   <a class="kpi" href="/equipos?h=duplicados"><div class="et">Duplicados</div><div class="v">{{ k.duplicados }}</div><div class="d">{{ k.reinstalados }} reinstalados</div></a>

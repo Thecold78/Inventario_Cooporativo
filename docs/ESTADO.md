@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.5.3 (15/12/2026)
+## Versión actual: 0.6.0 (15/12/2026)
+- 0.6.0: recuadro "Licencias necesarias" arriba del Resumen y de Parque y licencias: total = Windows + Linux del parque activo, cuánto hay hoy y cuánto falta de SentinelOne y de Patch Manager. Sólo Windows y Linux llevan licencia; appliances / sin sistema se informan aparte. Corrige la tarjeta "Equipos únicos" del Resumen.
 - 0.5.3: último encendido de cada VM (columna PowerOn de vCenter) en el detalle y en la etiqueta de VM apagada; el hallazgo "VMs apagadas" se ordena de la más antigua a la más reciente. Si vCenter no informa PowerOn en las apagadas, se muestra "sin dato".
 - 0.5.2: repara encabezados mal codificados aunque los datos tengan acentos correctos (bajada de Patch Manager con tabuladores).
 - 0.5.1: Patch Manager acepta también el reporte de estado de parches (Parches que faltan / fallidos / instalados, columna Dominio) y repara encabezados mal codificados ("Ãºltimo").
