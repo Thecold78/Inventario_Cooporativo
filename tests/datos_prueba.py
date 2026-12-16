@@ -18,7 +18,7 @@ CABECERAS = {
     "Active_Directory": ["Name", "Description", "OperatingSystem", "OperatingSystemVersion", "LastLogonDate", "Enabled", "OU"],
     "SentinelOne": ["Endpoint Name", "Site", "Group", "Domain", "Serial Number", "Last Active", "Device Type", "Model Name",
                     "OS", "OS Version", "Last Reported IP", "Agent Version", "Management Connectivity", "Network Status",
-                    "Update Status", "Is Uninstalled", "Decommissioned at", "Agent UUID"],
+                    "Update Status", "Is Uninstalled", "Decommissioned at", "Agent UUID", "Last Logged In User"],
     "PatchManager": ["Nombre del equipo", "Nombre del dominio", "Sistema operativo", "Estado del agente",
                      "Hora del último contacto", "Versión del agente", "Oficina remota", "Dirección IP"],
     "nagios": ["sitealias", "host_state", "host", "host_icons", "num_services_ok", "num_services_warn",
@@ -104,6 +104,8 @@ def generar(raw):
                       "OU": f"OU={random.choice(['PC_Demo', 'PC_Notebook_Demo'])},DC=demo,DC=local"})
     filas.append({"Name": "STOCKDEMO01", "OperatingSystem": "Windows 11 Pro", "LastLogonDate": f_ad(hace(2)),   # en stock
                   "Enabled": "True", "OU": "OU=Sin_Asignar,OU=PC_Demo,DC=demo,DC=local"})
+    filas.append({"Name": "STOCKDEMO02", "OperatingSystem": "Windows 11 Pro", "LastLogonDate": "",
+                  "Enabled": "True", "OU": "OU=Sin_Asignar,OU=PC_Demo,DC=demo,DC=local"})
     filas.append({"Name": "LNXDEMO01", "OperatingSystem": "", "LastLogonDate": "", "Enabled": "True",   # Linux unido a AD, sin SO
                   "OU": "OU=Linux,OU=Server_Sucursales,DC=demo,DC=local"})
     viejo = pcs[19]["serie"] + "-F"   # equipo físico reinstalado: el nombre viejo sigue en AD y Patch
@@ -120,7 +122,8 @@ def generar(raw):
                 "Model Name": "VMware, Inc. - VMware7,1" if serie.startswith("VMware") else "Equipo de prueba",
                 "OS": "Windows", "OS Version": so, "Last Reported IP": ip, "Agent Version": "25.2.6.442",
                 "Management Connectivity": "Online", "Network Status": "Connected", "Update Status": "Up to date",
-                "Is Uninstalled": "No", "Decommissioned at": "N/A", "Agent UUID": uuid()}
+                "Is Uninstalled": "No", "Decommissioned at": "N/A", "Agent UUID": uuid(),
+                "Last Logged In User": "DEMO\\usuario." + nombre.lower()[-3:]}
     for s in srv:
         if random.random() < .9:
             nombre = s["n"].lower() if s["n"] != "SRVDEMO12" else "srvdemo12-nuevo"   # renombrado: cruza por UUID
@@ -131,7 +134,8 @@ def generar(raw):
     filas.append(s1row(pcs[3]["n"], pcs[3]["so"], pcs[3]["ip"], "desktop", pcs[3]["serie"], 60))      # duplicado
     filas.append(s1row("DEMO00009X-OLD", pcs[8]["so"], pcs[8]["ip"], "desktop", pcs[8]["serie"], 90))   # misma serie, otro nombre
     filas.append(s1row("PC-INVITADO-01", "Windows 11 Pro", "10.10.9.9", "laptop", "INV0001", 2, "WORKGROUP"))  # fuera de inventario
-    filas.append(s1row("STOCKDEMO01", "Windows 11 Pro", "10.10.9.50", "desktop", "STK0001", 1))   # en stock pero con agente
+    filas.append(s1row("STOCKDEMO01", "Windows 11 Pro", "10.10.9.50", "desktop", "STK0001", 1))   # en OU sin asignar pero en uso
+    filas.append(s1row("STOCKDEMO02", "Windows 11 Pro", "10.10.9.51", "desktop", "STK0002", 40))  # en stock de verdad
     for i in range(1, 11):   # equipos de otro dominio (fuera de dominio)
         filas.append(s1row(f"FACDEMO{i:02d}", "Windows 10 Pro", f"10.20.0.{i}", "desktop", f"FAC{i:04d}", 1, "FACTURACION"))
     escribir("SentinelOne - copia.csv", enc, filas)

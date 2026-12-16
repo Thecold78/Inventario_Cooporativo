@@ -706,6 +706,14 @@ def reconstruir_equipos(con, cfg):
                         f"{dias_sc if dias_sc is not None else '?'} días. Quitar de: {donde}")
         ultimo = max((r["ultimo_contacto"] for r in regs if r["ultimo_contacto"]), default=None)
 
+        # Último usuario que inició sesión: el del registro más reciente de SentinelOne; si no, Patch Manager
+        ultimo_usuario = None
+        for fu, col in (("s1", "Último usuario"), ("patch", "Usuarios conectados")):
+            cand = sorted(((r["ultimo_contacto"] or "", json.loads(r["detalle"]).get(col)) for r in f.get(fu, [])), reverse=True)
+            ultimo_usuario = next((u for _, u in cand if u and str(u).strip().lower() not in ("n/a", "-", "--", "ninguno", "none")), None)
+            if ultimo_usuario:
+                break
+
         # Hostname (nombre en el sistema operativo) y nombre de la VM en vCenter
         vm_nombre, hostname = None, None
         for r in f.get("vcenter", []):
@@ -739,8 +747,8 @@ def reconstruir_equipos(con, cfg):
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
                        obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja,
-                       hostname, vm_nombre, ou, sin_uso)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?)""", (
+                       hostname, vm_nombre, ou, sin_uso, ultimo_usuario)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -750,7 +758,7 @@ def reconstruir_equipos(con, cfg):
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
-            hostname, vm_nombre, ou, sin_uso))
+            hostname, vm_nombre, ou, sin_uso, ultimo_usuario))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")

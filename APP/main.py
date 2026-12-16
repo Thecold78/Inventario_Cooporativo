@@ -105,7 +105,7 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "dias_s1", "dias_patch", "dias_ad"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "dias_s1", "dias_patch", "dias_ad"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:

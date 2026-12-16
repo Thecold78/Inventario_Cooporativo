@@ -36,6 +36,8 @@ def where_hallazgo(hid, where):
 
 def hallazgos_def(cfg):
     d, dad = cfg["dias_sin_contacto"], cfg["dias_ad_inactivo"]
+    du = cfg.get("dias_uso_reciente", 7)
+    desde_uso = (datetime.now() - timedelta(days=du)).strftime("%Y-%m-%d %H:%M")
     usuarios = "categoria IN ('Servidor','Estación')"
     pr = " AND " + PRENDIDA + " AND COALESCE(obsoleto,0)=0"
     return [
@@ -69,6 +71,8 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
+        ("sin-asignar-en-uso", "En OU sin asignar pero en uso", f"Están en la OU de equipos sin asignar, pero SentinelOne o Patch Manager los vio en los últimos {du} días. Revisar el último usuario: probablemente se entregaron y falta moverlos de OU.", "advertencia",
+         f"COALESCE(sin_uso,0)=1 AND EXISTS (SELECT 1 FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch') AND r.ultimo_contacto >= '{desde_uso}')"),
         ("sin-asignar-agente", "En OU sin asignar con agente instalado", "Están en una OU de equipos sin asignar (en stock): no necesitan licencia, pero tienen SentinelOne o Patch Manager. Licencia recuperable.", "advertencia",
          "COALESCE(sin_uso,0)=1 AND (en_s1=1 OR en_patch=1)"),
         ("sin-asignar", "Equipos en OU sin asignar", "Equipos en stock según su OU de AD: fuera del parque, sin licencias ni controles exigidos.", "info",
@@ -406,8 +410,8 @@ def parque(con, cfg):
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que=""):
     where, args = ["1=1"], []
     if q:
-        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ?)")
-        args += [f"%{q}%"] * 7
+        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?)")
+        args += [f"%{q}%"] * 8
     if cat:
         where.append("categoria=?")
         args.append(cat)
@@ -454,6 +458,9 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
     # Orden por antigüedad de la conexión en los hallazgos de "sin contacto"
     fuente_orden = {"edr-problema": "s1", "parches-problema": "patch", "ad-inactivo": "ad"}.get(h)
+    if h in ("sin-asignar-en-uso", "sin-asignar-agente", "sin-asignar"):   # los que se conectaron más recientemente primero
+        orden = ("(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch')) IS NULL, "
+                 "(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch')) DESC, clave")
     if fuente_orden:
         orden = (f"(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente='{fuente_orden}') IS NULL DESC, "
                  f"(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente='{fuente_orden}'), clave")
@@ -497,6 +504,8 @@ def agregar_conexiones(con, cfg, filas, destacar=None):
         if destacar:
             lista.sort(key=lambda x: not x["destacar"])
         f["conexiones"] = lista
+        agentes = [x["dias"] for x in lista if x["fuente"] in ("s1", "patch") and x["dias"] is not None]
+        f["en_uso_reciente"] = bool(f.get("sin_uso")) and bool(agentes) and min(agentes) <= cfg.get("dias_uso_reciente", 7)
         f["dias_s1"] = next((x["dias"] for x in lista if x["fuente"] == "s1"), None)
         f["dias_patch"] = next((x["dias"] for x in lista if x["fuente"] == "patch"), None)
         f["dias_ad"] = next((x["dias"] for x in lista if x["fuente"] == "ad"), None)

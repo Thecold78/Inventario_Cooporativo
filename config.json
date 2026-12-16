@@ -14,5 +14,6 @@
   "dias_historial": 90,
   "ou_sistema": {"linux": "Linux"},
   "ou_sin_uso": ["sin asignar"],
+  "dias_uso_reciente": 7,
   "excluir_plantillas_vcenter": true
 }

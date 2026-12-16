@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.14.1"
+VERSION = "0.15.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -29,6 +29,7 @@ CONFIG_DEFECTO = {
     "dias_historial": 90,
     "ou_sistema": {"linux": "Linux"},
     "ou_sin_uso": ["sin asignar"],
+    "dias_uso_reciente": 7,
     "excluir_plantillas_vcenter": True,
 }
 
@@ -97,7 +98,8 @@ CREATE TABLE IF NOT EXISTS equipos (
     hostname TEXT,                -- nombre de equipo en el sistema operativo
     vm_nombre TEXT,               -- nombre de la VM en vCenter
     ou TEXT,                      -- OU de Active Directory (ruta legible)
-    sin_uso INTEGER               -- 1 = está en una OU de equipos sin asignar / en stock
+    sin_uso INTEGER,              -- 1 = está en una OU de equipos sin asignar / en stock
+    ultimo_usuario TEXT           -- último usuario que inició sesión (SentinelOne; si no, Patch Manager)
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -117,7 +119,7 @@ NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "I
                    ("obsoleto", "INTEGER"), ("vigente", "TEXT"), ("dias_sin_conexion", "INTEGER"), ("anteriores", "TEXT"),
                    ("vm_encendido", "TEXT"), ("a_cubrir", "TEXT"),
                    ("excluidos", "TEXT"), ("baja", "INTEGER"), ("hostname", "TEXT"), ("vm_nombre", "TEXT"),
-                   ("ou", "TEXT"), ("sin_uso", "INTEGER")]
+                   ("ou", "TEXT"), ("sin_uso", "INTEGER"), ("ultimo_usuario", "TEXT")]
 COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 
