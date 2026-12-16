@@ -12,5 +12,6 @@
   "dominios_propios": ["VITAL"],
   "dias_parque_activo": 90,
   "dias_historial": 90,
+  "ou_sistema": {"linux": "Linux"},
   "excluir_plantillas_vcenter": true
 }

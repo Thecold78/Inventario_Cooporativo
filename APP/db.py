@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -27,6 +27,7 @@ CONFIG_DEFECTO = {
     "dominios_propios": ["VITAL"],
     "dias_parque_activo": 90,
     "dias_historial": 90,
+    "ou_sistema": {"linux": "Linux"},
     "excluir_plantillas_vcenter": True,
 }
 

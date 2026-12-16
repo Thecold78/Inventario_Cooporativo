@@ -95,7 +95,7 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 274, "274 equipos consolidados (copia y clon son equipos aparte)")
+check(q("SELECT COUNT(*) FROM equipos") == 275, "275 equipos consolidados")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
@@ -124,6 +124,9 @@ dd = q("SELECT dup_detalle FROM equipos WHERE clave='PREPRODDEMO'")
 check("mismo hostname que SRVDEMO03" in dd and "copia" not in dd, "clon sin renombrar: mismo hostname, no copia")
 check("vCenter" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO03'") or ""), "la VM original del hostname queda limpia")
 check(q("SELECT hostname FROM equipos WHERE clave='PREPRODDEMO'") == "SRVDEMO03", "el clon muestra el hostname que usa")
+lx = con.execute("SELECT * FROM equipos WHERE clave='LNXDEMO01'").fetchone()
+check(lx["so_familia"] == "Linux (según OU)" and lx["categoria"] == "Servidor", "sin sistema en AD: Linux según la OU")
+check(lx["edr"] == "No contemplado" and "EDR" not in (lx["faltantes"] or ""), "Linux según OU: no es brecha de EDR")
 check(q("SELECT vm_nombre FROM equipos WHERE clave='PREPRODDEMO'") == "PREPRODDEMO", "y el nombre de su VM")
 check(q("SELECT hostname FROM equipos WHERE clave='SRVDEMO07'") == "SRVDEMO07", "VM sin DNS: hostname desde AD / agentes")
 check(q("SELECT vm_nombre FROM equipos WHERE clave='FISDEMO1'") is None, "equipo físico sin VM")
@@ -265,7 +268,7 @@ for l_ in contratos.listar(con):
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 274, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 275, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")

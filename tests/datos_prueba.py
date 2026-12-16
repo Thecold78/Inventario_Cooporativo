@@ -102,6 +102,8 @@ def generar(raw):
                       "LastLogonDate": f_ad(hace(random.randint(120, 400) if viejo else random.randint(0, 20))),
                       "Enabled": "False" if random.random() < .04 else "True",
                       "OU": f"OU={random.choice(['PC_Demo', 'PC_Notebook_Demo'])},DC=demo,DC=local"})
+    filas.append({"Name": "LNXDEMO01", "OperatingSystem": "", "LastLogonDate": "", "Enabled": "True",   # Linux unido a AD, sin SO
+                  "OU": "OU=Linux,OU=Server_Sucursales,DC=demo,DC=local"})
     viejo = pcs[19]["serie"] + "-F"   # equipo físico reinstalado: el nombre viejo sigue en AD y Patch
     filas.append({"Name": viejo, "OperatingSystem": "Windows 10 Pro", "LastLogonDate": f_ad(hoy - timedelta(days=200)),
                   "Enabled": "True", "OU": "OU=PC_Demo,DC=demo,DC=local"})

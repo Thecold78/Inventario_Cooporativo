@@ -508,6 +508,8 @@ def so_familia(so):
                           ("oracle", "Linux Oracle"), ("rocky", "Linux Rocky"), ("alma", "Linux Alma")):
         if clave in s:
             return nombre
+    if "según ou" in s and "linux" in s:
+        return "Linux (según OU)"
     if "linux" in s:
         return "Linux (otro)"
     if "mac" in s or "os x" in s:
@@ -568,6 +570,13 @@ def reconstruir_equipos(con, cfg):
         prim = lambda campo_, fuentes=orden: next((r[campo_] for fu in fuentes for r in f.get(fu, []) if r[campo_]), None)  # noqa
         nombre = prim("nombre")
         so = prim("so", ["ad", "s1", "patch", "vcenter"])
+        so_por_ou = False
+        if not so:   # ninguna fuente informa el sistema: se deduce de la OU de AD (ej. .../Linux/AB)
+            dn = " ".join((json.loads(r["detalle"]).get("DN") or "") for r in f.get("ad", [])).lower()
+            for patron, sistema in cfg.get("ou_sistema", {"linux": "Linux"}).items():
+                if re.search(r"ou=[^,]*" + re.escape(patron.lower()), dn):
+                    so, so_por_ou = f"{sistema} (según OU de AD)", True
+                    break
         ip = prim("ip", ["s1", "patch", "vcenter"])
         s1 = f.get("s1", [None])[0]
         modelo = (json.loads(s1["detalle"]).get("Modelo") or "") if s1 else ""
