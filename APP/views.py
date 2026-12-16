@@ -343,9 +343,11 @@ def parque(con, cfg):
     nec = {
         "windows": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS}"),
         "linux": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX}"),
+        "linux_deducidos": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia = 'Linux (deducido por OU)'"),
         "otros": q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND NOT {WINDOWS} AND NOT {LINUX}"),
     }
     nec["total"] = nec["windows"] + nec["linux"]
+    nec["linux_confirmados"] = nec["linux"] - nec["linux_deducidos"]
     for herr, cub in (("s1", "en_s1=1 AND edr != 'Desinstalado'"), ("patch", "en_patch=1")):
         nec[f"{herr}_hoy"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND {cub}")
         nec[f"{herr}_faltan"] = nec["total"] - nec[f"{herr}_hoy"]

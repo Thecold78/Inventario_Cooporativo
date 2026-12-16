@@ -215,6 +215,7 @@ L = {l["id"]: l for l in lic}
 check(set(L) == {"s1", "patch", "s1-linux", "patch-linux"}, "sólo licencias de SentinelOne y Patch")
 N = k["nec"]
 check(N["total"] == N["windows"] + N["linux"], "total = Windows + Linux")
+check(N["linux_confirmados"] + N["linux_deducidos"] == N["linux"], "Linux = confirmados + deducidos por OU")
 check(N["total"] + N["otros"] == k["parque"], "lo que no es Windows ni Linux queda aparte")
 check(N["windows"] == L["s1"]["cubrir"] and N["linux"] == L["s1-linux"]["cubrir"], "recuadro coincide con la tabla")
 check(N["s1_faltan"] == L["s1"]["faltan"] + L["s1-linux"]["faltan"], "faltan SentinelOne = Windows + Linux")

@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.12.2 (16/12/2026)
+## Versión actual: 0.12.3 (16/12/2026)
+- 0.12.3: el recuadro de licencias separa los Linux **confirmados** (informados por un agente, vCenter o AD) de los **deducidos por la OU**, con link a la lista para verificarlos. En "Por sistema operativo" los deducidos tienen su propia fila.
 - 0.12.2: el sistema operativo deducido por la OU se muestra como deducción, no como dato: "≈ Linux (deducido por la OU)" en cursiva con aclaración, y en el detalle "Sistema operativo no confirmado: AD no lo informa y se deduce por la OU (…)".
 - 0.12.1: si ninguna bajada informa el sistema operativo, se deduce de la **OU de AD** (`ou_sistema` en config.json; por defecto una OU que contenga "Linux" → "Linux (según OU)"), así esos equipos se tratan como Linux (no contemplado) y no como brecha Windows. Los hallazgos "Equipos sin SentinelOne" y "sin agente de parches" cuentan sólo el parque activo (los inactivos ya están en su propio indicador).
 - 0.12.0: columnas **Hostname** (nombre de equipo en el sistema operativo: DNS de vCenter, o AD / agentes) y **VM (vCenter)** en Equipos, en el detalle y en el CSV. El hostname se resalta cuando no coincide con el nombre del equipo (copias y clones sin renombrar). La búsqueda también encuentra por hostname y por nombre de VM.
