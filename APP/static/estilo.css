@@ -183,3 +183,15 @@ pre.log { background: var(--sup2); border: 1px solid var(--borde); border-radius
 .campo { font: inherit; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; background: var(--sup); color: var(--tx); }
 .tag.hostdif { background: var(--adv-bg); color: var(--adv-tx); border-color: transparent; font-weight: 600; }
 .so-deducido { font-style: italic; color: var(--adv-tx); border-bottom: 1px dotted var(--adv-tx); cursor: help; }
+
+/* Última conexión por aplicación */
+td.conex{white-space:nowrap;font-size:12.5px;line-height:1.55}
+td.conex div span{display:inline-block;min-width:38px;color:var(--tx3);font-size:11px;font-weight:600}
+td.conex div.viejo{color:var(--crit)}
+td.conex div.dest{font-weight:700}
+/* Novedades */
+.novedades{list-style:none;padding:0;margin:0}
+.novedades li{display:flex;gap:16px;padding:12px 0;border-bottom:1px solid var(--borde)}
+.novedades .ver{flex:0 0 70px;font-weight:700;font-variant-numeric:tabular-nums}
+.novedades li:first-child .ver::after{content:"actual";display:block;font-size:11px;font-weight:600;color:var(--acento)}
+.pie a{color:inherit;text-decoration:underline dotted}

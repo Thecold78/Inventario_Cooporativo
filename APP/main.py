@@ -25,6 +25,7 @@ tpl = Jinja2Templates(directory=AQUI / "templates")
 tpl.env.globals["clase"] = views.clase_estado
 tpl.env.filters["fecha"] = views.fmt
 tpl.env.filters["dias"] = views.dias_desde
+tpl.env.filters["md"] = views.md
 tpl.env.globals["VERSION"] = db.VERSION
 ULTIMO_LOG = {"lineas": []}
 
@@ -104,11 +105,11 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "dias_s1", "dias_patch", "dias_ad"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
-        w.writerow([r[c] for c in cols])
+        w.writerow([r.get(c) for c in cols])
     data = "﻿" + buf.getvalue()
     return StreamingResponse(iter([data]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=equipos.csv"})
@@ -124,6 +125,15 @@ def equipo(request: Request, clave: str):
         return render(request, "equipo.html", ctx(
             request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
             excs=exc.listar(con, clave), opciones=exc.CONTROLES, hist=exc.historial(con, clave)))
+    finally:
+        con.close()
+
+
+@app.get("/novedades", response_class=HTMLResponse)
+def novedades(request: Request):
+    con = db.conectar()
+    try:
+        return render(request, "novedades.html", ctx(request, con, pagina="novedades", items=views.novedades()))
     finally:
         con.close()
 
@@ -193,7 +203,7 @@ def historial_csv(q: str = ""):
     cols = ["fecha", "clave", "control", "descripcion", "accion", "motivo", "responsable", "detalle"]
     w.writerow(cols)
     for r in filas:
-        w.writerow([r[c] for c in cols])
+        w.writerow([r.get(c) for c in cols])
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=historial_estados.csv"})
 

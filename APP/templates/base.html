@@ -19,7 +19,7 @@
     <a href="/importar" class="{{ 'act' if pagina=='importar' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Importar</a>
   </nav>
   <button class="cerrar" type="button" onclick="cerrarApp()" data-tip="Detiene la aplicación y cierra todas sus pestañas">⏻ Cerrar aplicación</button>
-  <div class="pie">Versión {{ VERSION }} · local 127.0.0.1<br>Los datos no salen de este equipo.</div>
+  <div class="pie"><a href="/novedades" data-tip="Ver qué cambió en cada versión">Versión {{ VERSION }} · novedades</a> · local 127.0.0.1<br>Los datos no salen de este equipo.</div>
 </aside>
 <main>
   {% if pendientes and pagina != 'importar' %}

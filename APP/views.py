@@ -1,3 +1,4 @@
+import re
 """Inventario Cooporativo - consultas que alimentan las pantallas."""
 import json
 from datetime import datetime, timedelta
@@ -413,9 +414,54 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
         orden = "vm_encendido IS NULL, vm_encendido, clave"
     sql = " AND ".join(where)
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
+    # Orden por antigüedad de la conexión en los hallazgos de "sin contacto"
+    fuente_orden = {"edr-problema": "s1", "parches-problema": "patch", "ad-inactivo": "ad"}.get(h)
+    if fuente_orden:
+        orden = (f"(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente='{fuente_orden}') IS NULL DESC, "
+                 f"(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente='{fuente_orden}'), clave")
     filas = [dict(r) for r in con.execute(
         f"SELECT * FROM equipos WHERE {sql} ORDER BY {orden} LIMIT {int(limite)}", args)]
+    agregar_conexiones(con, cfg, filas, destacar=fuente_orden)
     return total, filas, titulo_h
+
+
+CONEXION_FUENTES = [("s1", "SentinelOne", "dias_sin_contacto", 30), ("patch", "Patch Manager", "dias_sin_contacto", 30),
+                    ("ad", "AD", "dias_ad_inactivo", 90)]
+
+
+def agregar_conexiones(con, cfg, filas, destacar=None):
+    """Agrega a cada equipo su última conexión por aplicación (SentinelOne, Patch Manager, AD) y hace cuántos días."""
+    if not filas:
+        return
+    claves = [f["clave"] for f in filas]
+    ult = {}
+    for i in range(0, len(claves), 500):
+        parte = claves[i:i + 500]
+        for r in con.execute(f"SELECT clave, fuente, MAX(ultimo_contacto) u FROM registros WHERE fuente IN ('s1','patch','ad') "
+                             f"AND clave IN ({','.join('?' * len(parte))}) GROUP BY clave, fuente", parte):
+            ult[(r["clave"], r["fuente"])] = r["u"]
+    hoy = datetime.now()
+    for f in filas:
+        lista = []
+        for fu, app, clave_cfg, defecto in CONEXION_FUENTES:
+            if (f["clave"], fu) not in ult:
+                continue
+            u = ult[(f["clave"], fu)]
+            dias = None
+            if u:
+                try:
+                    dias = max(0, (hoy - datetime.strptime(u, "%Y-%m-%d %H:%M")).days)
+                except ValueError:
+                    pass
+            limite = cfg.get(clave_cfg, defecto)
+            lista.append({"fuente": fu, "app": app, "fecha": fmt(u), "dias": dias,
+                          "viejo": dias is None or dias > limite, "destacar": fu == destacar})
+        if destacar:
+            lista.sort(key=lambda x: not x["destacar"])
+        f["conexiones"] = lista
+        f["dias_s1"] = next((x["dias"] for x in lista if x["fuente"] == "s1"), None)
+        f["dias_patch"] = next((x["dias"] for x in lista if x["fuente"] == "patch"), None)
+        f["dias_ad"] = next((x["dias"] for x in lista if x["fuente"] == "ad"), None)
 
 
 def detalle_equipo(con, clave):
@@ -432,3 +478,27 @@ def detalle_equipo(con, clave):
     orden = list(db.FUENTES)
     regs.sort(key=lambda r: orden.index(r["fuente"]))
     return dict(eq), regs
+
+
+def novedades():
+    """Versiones y cambios, leídos de docs/ESTADO.md (el mismo registro que se versiona en GitHub)."""
+    ruta = db.BASE / "docs" / "ESTADO.md"
+    try:
+        texto = ruta.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    salida = []
+    for linea in texto.splitlines():
+        m = re.match(r"^- (\d+\.\d+\.\d+): (.*)$", linea)
+        if m:
+            salida.append({"version": m.group(1), "texto": m.group(2)})
+    return salida
+
+
+def md(texto):
+    """Negrita (**x**) y código (`x`) del registro de cambios, escapando el resto."""
+    from markupsafe import Markup, escape
+    s = str(escape(texto or ""))
+    s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
+    s = re.sub(r"`(.+?)`", r"<code>\1</code>", s)
+    return Markup(s)

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Novedades{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Novedades</h1><div class="sub">Registro de cambios, de la versión más nueva a la más vieja. Versión instalada: <b>{{ VERSION }}</b>.</div></div></div>
+<div class="tarjeta">
+{% if items %}
+<ul class="novedades">
+{% for i in items %}<li><div class="ver">{{ i.version }}</div><div>{{ i.texto|md }}</div></li>{% endfor %}
+</ul>
+{% else %}<p class="vacio">No se encontró el registro de cambios (docs/ESTADO.md).</p>{% endif %}
+</div>
+{% endblock %}

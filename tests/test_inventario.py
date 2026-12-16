@@ -129,6 +129,12 @@ check(st["sin_uso"] == 1 and st["parque"] == 0 and "Sin_Asignar" in st["ou"], "O
 check(st["parches"] == "Sin asignar" and not st["faltantes"], "sin asignar: sin licencias ni brechas exigidas")
 check(views.listar_equipos(con, db.cargar_config(), h="sin-asignar-agente")[0] == 1, "sin asignar con agente: licencia recuperable")
 check(views.listar_equipos(con, db.cargar_config(), q="Sin_Asignar")[0] == 1, "búsqueda por OU")
+_, fl, _ = views.listar_equipos(con, db.cargar_config(), h="edr-problema")
+check(fl and all("conexiones" in x for x in fl), "última conexión por aplicación en la lista")
+check(all(x["conexiones"] and x["conexiones"][0]["fuente"] == "s1" for x in fl), "en S1 sin contacto, SentinelOne va primero")
+ds = [x["dias_s1"] for x in fl if x["dias_s1"] is not None]
+check(ds == sorted(ds, reverse=True), "S1 sin contacto ordenado del más viejo al más nuevo")
+check(len(views.novedades()) >= 20 and views.novedades()[0]["version"] == db.VERSION, "novedades leídas del registro, la primera es la versión actual")
 lx = con.execute("SELECT * FROM equipos WHERE clave='LNXDEMO01'").fetchone()
 check(lx["so_familia"] == "Linux (deducido por OU)" and lx["categoria"] == "Servidor", "sin sistema en AD: Linux deducido por la OU")
 check("deducido" in lx["so"], "el texto aclara que es una deducción")
