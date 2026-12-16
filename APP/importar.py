@@ -283,7 +283,8 @@ def p_vcenter(filas, cfg):
                                 "Función": limpio(campo(f, "Función", "Funcion")),
                                 "Job BKP (atributo)": limpio(campo(f, "Job BKP")),
                                 "Heartbeat": limpio(campo(f, "Heartbeat")),
-                                "Creada": limpio(campo(f, "Creation date"))}))
+                                "Creada": limpio(campo(f, "Creation date")),
+                                "Último encendido": iso(fecha(campo(f, "PowerOn")))}))
     return out
 
 
@@ -564,6 +565,8 @@ def reconstruir_equipos(con, cfg):
         estados = {"EDR": edr, "Parches": parches, "Alerta": alerta, "Backup": backup}
         faltan, problemas = [], []
         vm_estado = next((r["estado"] for r in f.get("vcenter", []) if r["estado"]), None)
+        vm_encendido = next((json.loads(r["detalle"]).get("Último encendido") for r in f.get("vcenter", [])
+                             if json.loads(r["detalle"]).get("Último encendido")), None)
         apagada = vm_estado in ("Apagada", "Suspendida")
         exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
         if clave in reinstalados:   # registro viejo: no se le exige nada, hay que quitarlo
@@ -615,8 +618,8 @@ def reconstruir_equipos(con, cfg):
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
-                       obsoleto, vigente, dias_sin_conexion, anteriores)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?)""", (
+                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -624,7 +627,7 @@ def reconstruir_equipos(con, cfg):
             ", ".join(faltan) or None, "; ".join(problemas) or None,
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
-            int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None))
+            int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
@@ -646,7 +649,7 @@ def serie_fisica(clave, regs):
 def recalcular_si_hace_falta(con, cfg=None):
     """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
     los equipos con los registros ya importados, sin volver a leer raw."""
-    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL").fetchone()[0]
+    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL OR (en_vcenter=1 AND vm_encendido IS NULL AND vm_estado IS NULL)").fetchone()[0]
     if not n:
         return False
     cfg = cfg or db.cargar_config()

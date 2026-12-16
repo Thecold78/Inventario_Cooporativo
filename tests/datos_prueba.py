@@ -13,7 +13,7 @@ RAW = None
 
 
 CABECERAS = {
-    "Vcenter": ["VM", "Powerstate", "Template", "SRM Placeholder", "DNS Name", "Primary IP Address", "Cluster", "Host",
+    "Vcenter": ["VM", "Powerstate", "PowerOn", "Template", "SRM Placeholder", "DNS Name", "Primary IP Address", "Cluster", "Host",
                 "Datacenter", "OS according to the VMware Tools", "SMBIOS UUID", "Annotation", "Job BKP"],
     "Active_Directory": ["Name", "Description", "OperatingSystem", "OperatingSystemVersion", "LastLogonDate", "Enabled", "OU"],
     "SentinelOne": ["Endpoint Name", "Site", "Group", "Domain", "Serial Number", "Last Active", "Device Type", "Model Name",
@@ -52,6 +52,7 @@ def generar(raw):
     RAW = Path(raw)
     RAW.mkdir(parents=True, exist_ok=True)
     random.seed(7)
+    _rnd_po = random.Random(1)
     # Servidores virtuales
     srv = []
     for i in range(1, 71):
@@ -67,7 +68,9 @@ def generar(raw):
     enc = cab("Vcenter")
     filas = []
     for s in srv:
-        filas.append({"VM": s["n"], "Powerstate": "poweredOn" if random.random() > .05 else "poweredOff", "Template": "False",
+        ps = "poweredOn" if random.random() > .05 else "poweredOff"
+        po = hoy - timedelta(days=_rnd_po.randint(1, 400))   # RNG aparte: no altera el resto de los datos
+        filas.append({"VM": s["n"], "Powerstate": ps, "PowerOn": f"{po.day:02d}/{po.month:02d}/{po.year} {po.hour}:{po.minute:02d}", "Template": "False",
                       "SRM Placeholder": "False", "DNS Name": "" if s["n"] == "SRVDEMO07" else s["n"].lower() + ".demo.local",
                       "Primary IP Address": s["ip"], "Cluster": "CLUSTER_DEMO", "Host": "esx01.demo.local", "Datacenter": "DC_DEMO",
                       "OS according to the VMware Tools": s["so"], "SMBIOS UUID": fmt_uuid(s["uuid"]), "Annotation": "Servidor de prueba",

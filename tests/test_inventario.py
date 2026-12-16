@@ -119,6 +119,10 @@ for e in apagadas:
     check(not e["faltantes"] or set(e["faltantes"].split(", ")) <= {"Backup"}, "apagada: sólo exige backup")
     check(not e["problemas"] or all(p.startswith("Backup") for p in e["problemas"].split("; ")), "apagada: sólo problemas de backup")
 
+check(all(e["vm_encendido"] for e in apagadas), "último encendido de las VMs apagadas")
+_, ap_ord, _ = views.listar_equipos(con, db.cargar_config(), h="vm-apagada")
+check([e["vm_encendido"] for e in ap_ord] == sorted(e["vm_encendido"] for e in ap_ord), "apagadas ordenadas por último encendido")
+
 # 4) pantallas (consultas y plantillas)
 cfg = db.cargar_config()
 h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
@@ -135,6 +139,7 @@ try:
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(RAIZ / "APP" / "templates")))
     env.globals.update(clase=views.clase_estado, VERSION=db.VERSION)
     env.filters["fecha"] = views.fmt
+    env.filters["dias"] = views.dias_desde
     base = {"request": None, "pendientes": [], "hay_datos": True}
     env.get_template("resumen.html").render(**base, pagina="resumen", k=views.kpis(con), cob=views.cobertura(con, cfg),
                                             apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg))

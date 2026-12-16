@@ -53,7 +53,7 @@ def hallazgos_def(cfg):
          "fuera_inventario=1"),
         ("ad-deshabilitado-activo", "Deshabilitados en AD que siguen activos", "Cuenta deshabilitada, pero el equipo sigue en SentinelOne o Patch Manager.", "advertencia",
          "ad_estado='Deshabilitado' AND (en_s1=1 OR en_patch=1)"),
-        ("vm-apagada", "VMs apagadas o suspendidas", "Apagadas en vCenter: sólo se les exige backup. Revisar si siguen haciendo falta o se pueden dar de baja.", "info",
+        ("vm-apagada", "VMs apagadas o suspendidas", "Apagadas en vCenter: sólo se les exige backup. Ordenadas por último encendido (las más viejas primero): revisar si se pueden dar de baja.", "info",
          "vm_estado IN ('Apagada','Suspendida')"),
         ("ad-inactivo", "Cuentas de equipo inactivas en AD", f"Habilitadas, sin inicio de sesión hace más de {dad} días.", "info",
          "ad_estado='Inactivo'"),
@@ -142,6 +142,13 @@ def bajadas(con):
         else:
             out.append({"nombre": nombre, "rol": rol, "archivo": None})
     return out
+
+
+def dias_desde(iso_txt):
+    try:
+        return (datetime.now() - datetime.strptime(iso_txt, "%Y-%m-%d %H:%M")).days
+    except (TypeError, ValueError):
+        return None
 
 
 def fmt(iso_txt):
@@ -243,6 +250,8 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     orden = "(faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave"
     if h == "reinstalados":
         orden = "dias_sin_conexion DESC, clave"
+    elif h == "vm-apagada":
+        orden = "vm_encendido IS NULL, vm_encendido, clave"
     sql = " AND ".join(where)
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
     filas = [dict(r) for r in con.execute(

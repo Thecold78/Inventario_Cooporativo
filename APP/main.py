@@ -19,6 +19,7 @@ app.mount("/static", StaticFiles(directory=AQUI / "static"), name="static")
 tpl = Jinja2Templates(directory=AQUI / "templates")
 tpl.env.globals["clase"] = views.clase_estado
 tpl.env.filters["fecha"] = views.fmt
+tpl.env.filters["dias"] = views.dias_desde
 tpl.env.globals["VERSION"] = db.VERSION
 ULTIMO_LOG = {"lineas": []}
 
@@ -95,7 +96,7 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:

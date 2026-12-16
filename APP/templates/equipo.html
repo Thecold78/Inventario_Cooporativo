@@ -2,7 +2,7 @@
 {% block titulo %}{{ eq.clave }}{% endblock %}
 {% block contenido %}
 <p><a href="javascript:history.back()">← Volver</a></p>
-<div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}<br>Dominio: <b>{{ eq.dominio or 'sin dominio' }}</b> ({{ 'propio' if eq.en_dominio else 'fuera de dominio' }}) · {{ 'En el parque activo' if eq.parque else 'Fuera del parque' }} · {{ eq.so_familia }}</div></div></div>
+<div class="cab"><div><h1>{{ eq.clave }}</h1><div class="sub">{{ eq.categoria }}{% if eq.virtual %} · virtual{% endif %}{% if eq.vm_estado %} · <span class="chip {{ 'ok' if eq.vm_estado == 'Encendida' else 'na' }}">⏻ VM {{ eq.vm_estado|lower }}</span>{% if eq.vm_encendido %} · último encendido {{ eq.vm_encendido|fecha }} (hace {{ eq.vm_encendido|dias }} días){% elif eq.vm_estado %} · último encendido: sin dato{% endif %}{% endif %} · {{ eq.so or 'sistema operativo desconocido' }}{% if eq.ip %} · {{ eq.ip }}{% endif %}<br>Dominio: <b>{{ eq.dominio or 'sin dominio' }}</b> ({{ 'propio' if eq.en_dominio else 'fuera de dominio' }}) · {{ 'En el parque activo' if eq.parque else 'Fuera del parque' }} · {{ eq.so_familia }}</div></div></div>
 <div class="controles">
   {% for nombre, col, app in controles %}{% set e = eq[col] %}
   <div class="kpi"><div class="et">{{ nombre }} · {{ app }}</div><div style="margin-top:6px"><span class="chip {{ clase(e) }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[clase(e)] }} {{ e }}</span></div></div>
