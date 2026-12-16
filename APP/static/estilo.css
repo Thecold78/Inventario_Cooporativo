@@ -182,3 +182,4 @@ pre.log { background: var(--sup2); border: 1px solid var(--borde); border-radius
 .ocup span { display: block; height: 100%; }
 .campo { font: inherit; padding: 6px 8px; border: 1px solid var(--borde); border-radius: 6px; background: var(--sup); color: var(--tx); }
 .tag.hostdif { background: var(--adv-bg); color: var(--adv-tx); border-color: transparent; font-weight: 600; }
+.so-deducido { font-style: italic; color: var(--adv-tx); border-bottom: 1px dotted var(--adv-tx); cursor: help; }

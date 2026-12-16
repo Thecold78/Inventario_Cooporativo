@@ -47,7 +47,7 @@
   <td>{% if e.hostname and e.hostname != e.clave %}<span class="tag hostdif" data-tip="El sistema operativo usa este nombre, distinto del nombre del equipo">{{ e.hostname }}</span>{% else %}{{ e.hostname or '—' }}{% endif %}</td>
   <td>{{ e.vm_nombre or '' }}</td>
   <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Último encendido: {{ e.vm_encendido|fecha if e.vm_encendido else 'sin dato en la bajada' }}. Sólo se le exige backup.">⏻ {{ e.vm_estado|lower }}{% if e.vm_encendido %} · encendida hace {{ e.vm_encendido|dias }} días{% endif %}</span>{% endif %}</td>
-  <td style="max-width:240px">{{ e.so or '—' }}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
+  <td style="max-width:240px">{% if e.so and 'deducido' in e.so %}<span class="so-deducido" data-tip="AD no informa el sistema operativo; se deduce por la OU en la que está el equipo. No está confirmado.">≈ {{ e.so.replace(' de AD','') }}</span>{% else %}{{ e.so or '—' }}{% endif %}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
   {{ celda(e.en_ad, e.ad_estado, 'Active Directory', (e.so_familia or '').startswith('Windows') or (e.so_familia or '') == 'Sin dato' and e.categoria != 'Sin clasificar') }}
   {{ celda(e.en_vcenter, ('OK' if e.vm_estado == 'Encendida' else (e.vm_estado or 'OK')) if e.en_vcenter else 'No evaluado', 'vCenter') }}
   {{ celda(e.en_s1, e.edr, 'SentinelOne', 'EDR' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}

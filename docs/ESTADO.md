@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.12.1 (16/12/2026)
+## Versión actual: 0.12.2 (16/12/2026)
+- 0.12.2: el sistema operativo deducido por la OU se muestra como deducción, no como dato: "≈ Linux (deducido por la OU)" en cursiva con aclaración, y en el detalle "Sistema operativo no confirmado: AD no lo informa y se deduce por la OU (…)".
 - 0.12.1: si ninguna bajada informa el sistema operativo, se deduce de la **OU de AD** (`ou_sistema` en config.json; por defecto una OU que contenga "Linux" → "Linux (según OU)"), así esos equipos se tratan como Linux (no contemplado) y no como brecha Windows. Los hallazgos "Equipos sin SentinelOne" y "sin agente de parches" cuentan sólo el parque activo (los inactivos ya están en su propio indicador).
 - 0.12.0: columnas **Hostname** (nombre de equipo en el sistema operativo: DNS de vCenter, o AD / agentes) y **VM (vCenter)** en Equipos, en el detalle y en el CSV. El hostname se resalta cuando no coincide con el nombre del equipo (copias y clones sin renombrar). La búsqueda también encuentra por hostname y por nombre de VM.
 - 0.11.2: entre las VMs que comparten nombre de equipo se distingue **copia / respaldo** (mismo UUID que la original o su nombre de VM contiene el de la original: `_Old`, `_replica`, `_restore`) de **otra VM con el mismo hostname** (nombre de VM y UUID distintos: un clon al que no se le cambió el nombre en el sistema operativo, ej. ACWEBPREPROD con hostname ACWEBTEST2). Etiquetas "copia: X" y "mismo hostname que X".
