@@ -238,7 +238,7 @@ def conciliacion(con, cfg):
 
 
 AGENTE = {"SentinelOne": "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado'", "Patch Manager": "en_patch=1"}
-CAT_TIPO = {"Estaciones": "categoria != 'Servidor'", "Servidores": "categoria = 'Servidor'", "Total": "1=1"}
+CAT_TIPO = {"Estaciones": "categoria != 'Servidor'", "Servidores": "categoria = 'Servidor'", "Todos": "1=1"}
 
 
 FUENTE_HERR = {"SentinelOne": "s1", "Patch Manager": "patch"}
@@ -251,11 +251,17 @@ def licencias_contratadas(con, cfg=None):
     dias = cfg.get("dias_sin_contacto", 30)
     limite = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d %H:%M")
     q = lambda sql, *a: con.execute(sql, a).fetchone()[0]  # noqa
-    cargadas = contratos.leer(con)
+    lineas = contratos.listar(con)
+    # Herramientas sin contrato cargado: igual se muestran sus agentes
+    for h in contratos.HERRAMIENTAS:
+        if not any(l_["herramienta"] == h for l_ in lineas):
+            lineas.append({"id": None, "herramienta": h, "producto": None, "alcance": "Todos", "contratadas": None,
+                           "en_uso_consola": None, "actualizado": None})
     filas, alertas, tot = [], [], {}
-    for herr, tipos in contratos.TIPOS.items():
+    for c in lineas:
+        herr, tipo = c["herramienta"], c["alcance"]
         fu = FUENTE_HERR[herr]
-        for tipo in tipos:
+        if True:
             cat = CAT_TIPO[tipo].replace("categoria", "e.categoria")
             base = (f"FROM registros r JOIN equipos e ON e.clave = r.clave "
                     f"WHERE r.fuente='{fu}' AND COALESCE(r.estado,'') != 'Desinstalado' AND {cat}")
@@ -266,9 +272,8 @@ def licencias_contratadas(con, cfg=None):
             necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {CAT_TIPO[tipo]}")
             linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {CAT_TIPO[tipo]}")
             recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {AGENTE[herr]} AND {CAT_TIPO[tipo]} AND COALESCE(parque,0)=0")
-            c = cargadas.get((herr, tipo), {})
             contratadas, consola = c.get("contratadas"), c.get("en_uso_consola")
-            f = {"herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola,
+            f = {"id": c["id"], "producto": c["producto"], "herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola,
                  "instalados": instalados, "equipos_ag": equipos_ag, "repetidos": instalados - equipos_ag,
                  "reportan": reportan, "no_reportan": instalados - reportan - sin_fecha, "sin_fecha": sin_fecha,
                  "necesarias": necesarias, "linux": linux, "recuperables": recuperables, "dias": dias,
@@ -292,14 +297,18 @@ def licencias_contratadas(con, cfg=None):
                 else:
                     f["estado"], f["clase"] = f"Sobran {f['diferencia']}", "ok"
                 if f["clase"] != "ok":
-                    alertas.append(f"{herr} {tipo.lower()}: {f['estado'].lower()} "
+                    alertas.append(f"{c['producto'] or herr + ' ' + tipo.lower()}: {f['estado'].lower()} "
                                    f"({en_uso} en uso, {contratadas} contratadas)")
             else:
                 f["estado"], f["clase"] = "Contrato sin cargar", "na"
             filas.append(f)
-            t_ = tot.setdefault(herr, {"instalados": 0, "reportan": 0, "no_reportan": 0, "sin_fecha": 0})
-            for k_ in t_:
-                t_[k_] += f[k_]
+    for h in contratos.HERRAMIENTAS:
+        fu = FUENTE_HERR[h]
+        base = f"FROM registros WHERE fuente='{fu}' AND COALESCE(estado,'') != 'Desinstalado'"
+        ins = q(f"SELECT COUNT(*) {base}")
+        rep = q(f"SELECT COUNT(*) {base} AND ultimo_contacto >= ?", limite)
+        sf = q(f"SELECT COUNT(*) {base} AND ultimo_contacto IS NULL")
+        tot[h] = {"instalados": ins, "reportan": rep, "no_reportan": ins - rep - sf, "sin_fecha": sf}
     return filas, alertas, tot
 
 

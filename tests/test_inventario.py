@@ -217,27 +217,39 @@ tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
 check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
 check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "filtro por dominio informado")
 
-# 4a2) licencias: instaladas vs contratadas
+# 4a2) licencias: líneas de contrato cargadas por el usuario
 contr, alertas, agentes = views.licencias_contratadas(con, cfg)
-check(all(f["estado"] == "Contrato sin cargar" for f in contr) and not alertas, "sin contrato cargado: sin alertas")
+check({f["herr"] for f in contr} == {"SentinelOne", "Patch Manager"} and not alertas, "sin contrato: una fila por herramienta, sin alertas")
 n_s1 = q("SELECT COUNT(*) FROM registros WHERE fuente='s1' AND COALESCE(estado,'') != 'Desinstalado'")
 check(agentes["SentinelOne"]["instalados"] == n_s1, "agentes instalados = filas de la bajada (sin desinstalados)")
 a1 = agentes["SentinelOne"]
 check(a1["reportan"] + a1["no_reportan"] + a1["sin_fecha"] == a1["instalados"], "reportan + no reportan = instalados")
-pe = next(f for f in contr if f["herr"] == "Patch Manager" and f["tipo"] == "Estaciones")
-contratos.guardar(con, "Patch Manager", "Estaciones", "1.000", "")
-contratos.guardar(con, "Patch Manager", "Servidores", 1, None)
-contratos.guardar(con, "SentinelOne", "Total", n_s1 + 500, None)
-contr, alertas, _ = views.licencias_contratadas(con, cfg)
-F = {(f["herr"], f["tipo"]): f for f in contr}
-check(F[("Patch Manager", "Estaciones")]["contratadas"] == 1000 and F[("Patch Manager", "Estaciones")]["clase"] == "ok", "contratadas con separador de miles")
-ps = F[("Patch Manager", "Servidores")]
-check(ps["estado"].startswith("Excedido por") and ps["diferencia"] < 0 and len(alertas) == 1, "instalados > contratadas: excedido y alerta")
-check(F[("SentinelOne", "Total")]["diferencia"] == 500, "diferencia = contratadas − instalados")
-contratos.guardar(con, "SentinelOne", "Total", n_s1 + 500, n_s1 + 600)
-f_ = {(f["herr"], f["tipo"]): f for f in views.licencias_contratadas(con, cfg)[0]}[("SentinelOne", "Total")]
-check(f_["estado"].startswith("Excedido por 100") and f_["difiere"], "con consola cargada manda la consola y avisa la diferencia")
-contratos.guardar(con, "Patch Manager", "Servidores", "", "")
+contratos.agregar(con, "SentinelOne", "Control Cloud Workload Security (Per Server)", "Servidores", "160")
+contratos.agregar(con, "SentinelOne", "Control Protection Platform (Per Workstation)", "Estaciones", "1.000")
+contratos.agregar(con, "Patch Manager", "Servidores", "Servidores", 1)
+contr, alertas, agentes2 = views.licencias_contratadas(con, cfg)
+P = {f["producto"]: f for f in contr}
+s1s, s1e = P["Control Cloud Workload Security (Per Server)"], P["Control Protection Platform (Per Workstation)"]
+check(s1s["instalados"] + s1e["instalados"] == n_s1, "servidores + estaciones de SentinelOne = todos los agentes")
+check(s1e["contratadas"] == 1000 and s1e["clase"] == "ok", "contratadas con separador de miles")
+check(agentes2["SentinelOne"]["instalados"] == n_s1, "el total por herramienta no se duplica con varias líneas")
+pm = P["Servidores"]
+check(pm["estado"].startswith("Excedido por") and pm["diferencia"] < 0 and len(alertas) == 1, "instalados > contratadas: excedido y alerta")
+check(any(f["herr"] == "Patch Manager" for f in contr) and sum(1 for f in contr if f["herr"] == "Patch Manager") == 1, "Patch con línea propia ya no muestra la fila vacía")
+contratos.actualizar(con, pm["id"], "Patch Manager", "Servidores", "Servidores", 1, pm["instalados"] + 100)
+pm = {f["id"]: f for f in views.licencias_contratadas(con, cfg)[0]}[pm["id"]]
+check(pm["estado"].startswith("Excedido por") and pm["difiere"] and pm["en_uso"] == pm["consola"], "con consola cargada manda la consola y avisa la diferencia")
+contratos.borrar(con, pm["id"])
+check(len(contratos.listar(con)) == 2, "borrar una línea")
+# migración desde la tabla vieja
+con.execute("CREATE TABLE contratos (herramienta TEXT, tipo TEXT, contratadas INTEGER, en_uso_consola INTEGER, actualizado TEXT)")
+con.execute("DELETE FROM licencias")
+con.execute("INSERT INTO contratos VALUES ('Patch Manager','Estaciones',840,795,'2026-12-16 10:00')")
+con.commit()
+m_ = contratos.listar(con)
+check(len(m_) == 1 and m_[0]["contratadas"] == 840 and m_[0]["alcance"] == "Estaciones", "migra los contratos cargados en 0.10")
+for l_ in contratos.listar(con):
+    contratos.borrar(con, l_["id"])
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)

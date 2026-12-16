@@ -214,16 +214,34 @@ def apagar():
     return {"ok": True}
 
 
-@app.post("/licencias")
-async def guardar_licencias(request: Request):
+@app.post("/licencias/agregar")
+async def licencia_agregar(request: Request):
     f = await leer_form(request)
     con = db.conectar()
     try:
-        for herr, tipos in contratos.TIPOS.items():
-            for tipo in tipos:
-                k = f"{herr}|{tipo}"
-                if f"c|{k}" in f:
-                    contratos.guardar(con, herr, tipo, f.get(f"c|{k}"), f.get(f"u|{k}"))
+        contratos.agregar(con, f.get("herramienta"), f.get("producto"), f.get("alcance"), f.get("contratadas"), f.get("consola"))
+    finally:
+        con.close()
+    return RedirectResponse("/parque#contratadas", status_code=303)
+
+
+@app.post("/licencias/{lic_id}/guardar")
+async def licencia_guardar(request: Request, lic_id: int):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        contratos.actualizar(con, lic_id, f.get("herramienta"), f.get("producto"), f.get("alcance"),
+                             f.get("contratadas"), f.get("consola"))
+    finally:
+        con.close()
+    return RedirectResponse("/parque#contratadas", status_code=303)
+
+
+@app.post("/licencias/{lic_id}/borrar")
+async def licencia_borrar(request: Request, lic_id: int):
+    con = db.conectar()
+    try:
+        contratos.borrar(con, lic_id)
     finally:
         con.close()
     return RedirectResponse("/parque#contratadas", status_code=303)
@@ -238,7 +256,8 @@ def ver_parque(request: Request):
         contr, alertas, k["agentes"] = views.licencias_contratadas(con, cfg)
         k["alertas"] = alertas
         return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so,
-                                                  lic=lic, conc=views.conciliacion(con, cfg), contr=contr))
+                                                  lic=lic, conc=views.conciliacion(con, cfg), contr=contr,
+                                                  herramientas=contratos.HERRAMIENTAS, alcances=contratos.ALCANCES))
     finally:
         con.close()
 
