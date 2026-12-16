@@ -65,6 +65,17 @@ for nombre, data in (("ok.csv", _b.getvalue().encode("utf-8")),
     check(r["estado"] == "Instalado", "sin columna de estado: agente instalado")
     tmp.unlink()
 
+# 1c) el formato real: tabuladores, encabezado roto ("Ãºltimo") y acentos correctos en los datos
+enc_real = "\t".join(enc_nuevo).replace("último", "Ãºltimo")
+fila_real = "\t".join(fila).replace("implementación", "implementación")
+for cod in ("utf-16", "utf-8", "cp1252"):
+    tmp = T / f"pm_{cod}.txt"
+    tmp.write_bytes((enc_real + "\r\n" + fila_real + "\r\n").encode(cod))
+    fu, filas_p, _ = importar.detectar(tmp)
+    r = importar.p_patch(filas_p, db.cargar_config())[0]
+    check(fu == "patch" and r["ultimo_contacto"] == "2026-12-15 22:12", f"formato real de Patch Manager ({cod})")
+    tmp.unlink()
+
 # 2) importación completa
 datos_prueba.generar(T / "raw")
 (T / "raw" / "LEEME.txt").write_text("texto", encoding="utf-8")

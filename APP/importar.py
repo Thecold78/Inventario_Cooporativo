@@ -124,6 +124,16 @@ def campo(fila, *nombres):
 # --------------------------------------------------------------------------
 # Lectura de archivos
 # --------------------------------------------------------------------------
+def arreglar(texto):
+    """Repara texto UTF-8 leído como ANSI ("Ãºltimo" -> "último")."""
+    if "Ã" in texto or "Â" in texto:
+        try:
+            return texto.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
+    return texto
+
+
 def leer_texto(path: Path):
     datos = path.read_bytes()
     if datos[:2] in (b"\xff\xfe", b"\xfe\xff"):
@@ -145,7 +155,7 @@ def leer_texto(path: Path):
     filas = [r for r in lector if any(c.strip() for c in r)]
     if not filas:
         return [], []
-    enc = [h.strip().lstrip("\ufeff") for h in filas[0]]
+    enc = [arreglar(h.strip().lstrip("\ufeff")) for h in filas[0]]
     salida = []
     for r in filas[1:]:
         salida.append({enc[i]: (r[i] if i < len(r) else "") for i in range(len(enc))})

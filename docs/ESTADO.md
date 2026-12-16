@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.5.1 (15/12/2026)
+## Versión actual: 0.5.2 (15/12/2026)
+- 0.5.2: repara encabezados mal codificados aunque los datos tengan acentos correctos (bajada de Patch Manager con tabuladores).
 - 0.5.1: Patch Manager acepta también el reporte de estado de parches (Parches que faltan / fallidos / instalados, columna Dominio) y repara encabezados mal codificados ("Ãºltimo").
 - 0.5.0: **equipos físicos reinstalados**. El nombre de un equipo físico es SERIE-sufijo (5CD0318KLQ-NV). Misma serie (la de SentinelOne o la del nombre) con varios nombres = mismo equipo: el que se conectó último en AD, SentinelOne o Patch Manager es el vigente; los demás quedan como obsoletos con los días sin conexión y las aplicaciones de donde hay que quitarlos. No cuentan en el parque, no se les exigen controles y sus agentes cuentan como licencias recuperables. Cuando el operador los quita, desaparecen en la próxima importación. Hallazgo "Equipos reinstalados que siguen cargados".
 - 0.4.1: recalcula sola una base de una versión anterior al arrancar.
