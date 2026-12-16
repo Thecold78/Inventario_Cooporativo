@@ -123,6 +123,11 @@ check("vCenter ×2" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVD
 dd = q("SELECT dup_detalle FROM equipos WHERE clave='PREPRODDEMO'")
 check("mismo hostname que SRVDEMO03" in dd and "copia" not in dd, "clon sin renombrar: mismo hostname, no copia")
 check("vCenter" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO03'") or ""), "la VM original del hostname queda limpia")
+check(q("SELECT hostname FROM equipos WHERE clave='PREPRODDEMO'") == "SRVDEMO03", "el clon muestra el hostname que usa")
+check(q("SELECT vm_nombre FROM equipos WHERE clave='PREPRODDEMO'") == "PREPRODDEMO", "y el nombre de su VM")
+check(q("SELECT hostname FROM equipos WHERE clave='SRVDEMO07'") == "SRVDEMO07", "VM sin DNS: hostname desde AD / agentes")
+check(q("SELECT vm_nombre FROM equipos WHERE clave='FISDEMO1'") is None, "equipo físico sin VM")
+check(views.listar_equipos(con, db.cargar_config(), q="PREPRODDEMO")[0] >= 1, "búsqueda por nombre de VM")
 check(q("SELECT COUNT(*) FROM equipos WHERE backup='Falta'") == 15, "15 VMs sin backup (incluye copia y clon)")
 
 # 2b) alcance: Windows = brecha, Linux = no contemplado, appliance = no aplica

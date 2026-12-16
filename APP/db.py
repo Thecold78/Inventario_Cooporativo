@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.11.2"
+VERSION = "0.12.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -91,7 +91,9 @@ CREATE TABLE IF NOT EXISTS equipos (
     vm_encendido TEXT,            -- último encendido de la VM (columna PowerOn de vCenter)
     a_cubrir TEXT,                -- Linux: controles no contemplados hoy (EDR, Parches)
     excluidos TEXT,               -- controles con estado declarado por infraestructura
-    baja INTEGER                  -- 1 = declarado dado de baja
+    baja INTEGER,                 -- 1 = declarado dado de baja
+    hostname TEXT,                -- nombre de equipo en el sistema operativo
+    vm_nombre TEXT                -- nombre de la VM en vCenter
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -110,7 +112,7 @@ NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "I
                    ("activo", "INTEGER"), ("parque", "INTEGER"), ("so_familia", "TEXT"),
                    ("obsoleto", "INTEGER"), ("vigente", "TEXT"), ("dias_sin_conexion", "INTEGER"), ("anteriores", "TEXT"),
                    ("vm_encendido", "TEXT"), ("a_cubrir", "TEXT"),
-                   ("excluidos", "TEXT"), ("baja", "INTEGER")]
+                   ("excluidos", "TEXT"), ("baja", "INTEGER"), ("hostname", "TEXT"), ("vm_nombre", "TEXT")]
 COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 

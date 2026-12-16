@@ -365,8 +365,8 @@ def parque(con, cfg):
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que=""):
     where, args = ["1=1"], []
     if q:
-        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ?)")
-        args += [f"%{q}%"] * 4
+        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ?)")
+        args += [f"%{q}%"] * 6
     if cat:
         where.append("categoria=?")
         args.append(cat)

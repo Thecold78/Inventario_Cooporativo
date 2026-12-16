@@ -40,10 +40,12 @@
   <td class="c"><span class="ic {{ c }}" data-tip="{{ app }}: {{ estado or ('Presente' if presente else 'No está') }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[c] }}</span></td>
 {%- endmacro %}
 <div class="tabla-wrap"><table>
-<tr><th>Equipo</th><th>Categoría</th><th>Sistema operativo</th><th class="c">AD</th><th class="c">vCenter</th><th class="c">Sentinel</th><th class="c">Parches</th><th class="c">Nagios</th><th class="c">Backup</th><th>Brechas</th></tr>
+<tr><th>Equipo</th><th>Hostname<span class="info" data-tip="Nombre de equipo que usa el sistema operativo (el que ven el dominio, el DNS y los agentes). Resaltado cuando no coincide con el nombre del equipo.">i</span></th><th>VM (vCenter)<span class="info" data-tip="Nombre de la máquina virtual en vCenter. Vacío si es un equipo físico.">i</span></th><th>Categoría</th><th>Sistema operativo</th><th class="c">AD</th><th class="c">vCenter</th><th class="c">Sentinel</th><th class="c">Parches</th><th class="c">Nagios</th><th class="c">Backup</th><th>Brechas</th></tr>
 {% for e in filas %}
 <tr>
   <td><a href="/equipo/{{ e.clave|urlencode }}"><b>{{ e.clave }}</b></a>{% if e.obsoleto %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">reinstalado · {{ e.dias_sin_conexion if e.dias_sin_conexion is not none else '?' }} días sin conectar</span><br><small style="color:var(--tx3)">vigente: <a href="/equipo/{{ e.vigente|urlencode }}">{{ e.vigente }}</a></small>{% elif e.duplicado %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">{% if 'copia de la VM' in e.dup_detalle %}copia: {{ e.dup_detalle.split('copia de la VM ')[1].split(' (')[0] }}{% elif 'mismo hostname que' in e.dup_detalle %}mismo hostname que {{ e.dup_detalle.split('mismo hostname que ')[1].split(' (')[0] }}{% else %}duplicado en {{ e.dup_detalle }}{% endif %}</span>{% endif %}{% if e.anteriores %} <span class="tag" data-tip="Nombres anteriores todavía cargados: {{ e.anteriores }}">tiene registro viejo</span>{% endif %}<br><small style="color:var(--tx3)">{{ e.ip or '' }}</small></td>
+  <td>{% if e.hostname and e.hostname != e.clave %}<span class="tag hostdif" data-tip="El sistema operativo usa este nombre, distinto del nombre del equipo">{{ e.hostname }}</span>{% else %}{{ e.hostname or '—' }}{% endif %}</td>
+  <td>{{ e.vm_nombre or '' }}</td>
   <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Último encendido: {{ e.vm_encendido|fecha if e.vm_encendido else 'sin dato en la bajada' }}. Sólo se le exige backup.">⏻ {{ e.vm_estado|lower }}{% if e.vm_encendido %} · encendida hace {{ e.vm_encendido|dias }} días{% endif %}</span>{% endif %}</td>
   <td style="max-width:240px">{{ e.so or '—' }}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
   {{ celda(e.en_ad, e.ad_estado, 'Active Directory', (e.so_familia or '').startswith('Windows') or (e.so_familia or '') == 'Sin dato' and e.categoria != 'Sin clasificar') }}
@@ -54,6 +56,6 @@
   {{ celda(e.en_veeam, e.backup, 'Veeam', 'Backup' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
   <td>{% if e.obsoleto %}<span class="chip prob" data-tip="{{ e.dup_detalle }}">↺ quitar: {{ e.dup_detalle.split('Quitar de: ')[-1] }}</span>{% elif e.faltantes %}<span class="chip falta">✘ {{ e.faltantes }}</span> {% endif %}{% if e.problemas %}<span class="chip prob" data-tip="{{ e.problemas }}">! {{ e.problemas.split(';')|length }} problema(s)</span>{% endif %}{% if e.baja %}<span class="chip na">⊘ dado de baja</span>{% elif e.excluidos %} <span class="chip na" data-tip="Declarado por infraestructura">⊘ excluido: {{ e.excluidos }}</span>{% endif %}{% if e.a_cubrir and not e.obsoleto %} <span class="chip nc" data-tip="Linux: hoy no contemplado en la licencia">◌ a cubrir: {{ e.a_cubrir }}</span>{% endif %}{% if not e.faltantes and not e.problemas and not e.obsoleto and not e.a_cubrir and not e.baja %}<span class="chip ok">✔ completo</span>{% endif %}</td>
 </tr>
-{% else %}<tr><td colspan="10" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="12" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

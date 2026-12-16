@@ -686,6 +686,16 @@ def reconstruir_equipos(con, cfg):
                         f"{dias_sc if dias_sc is not None else '?'} días. Quitar de: {donde}")
         ultimo = max((r["ultimo_contacto"] for r in regs if r["ultimo_contacto"]), default=None)
 
+        # Hostname (nombre en el sistema operativo) y nombre de la VM en vCenter
+        vm_nombre, hostname = None, None
+        for r in f.get("vcenter", []):
+            d_ = json.loads(r["detalle"])
+            vm_nombre = vm_nombre or d_.get("VM")
+            hostname = hostname or clave_equipo(d_.get("DNS"))
+        if not hostname:
+            hostname = next((clave_equipo(r["nombre"]) for fu in ("ad", "s1", "patch") for r in f.get(fu, []) if r["nombre"]), None)
+        hostname = hostname or (clave if not clave.count("#") else None)
+
         # Dominio: AD (DC= de la OU) y si no, lo que informan SentinelOne o Patch Manager
         dominio = None
         for r in f.get("ad", []):
@@ -708,8 +718,9 @@ def reconstruir_equipos(con, cfg):
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
-                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?)""", (
+                       obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja,
+                       hostname, vm_nombre)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -718,7 +729,8 @@ def reconstruir_equipos(con, cfg):
             int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
-            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja else None, excluidos, baja))
+            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja else None, excluidos, baja,
+            hostname, vm_nombre))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
