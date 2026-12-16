@@ -19,6 +19,7 @@ import datos_prueba  # noqa: E402
 import db  # noqa: E402
 import importar  # noqa: E402
 import views  # noqa: E402
+import cruce  # noqa: E402
 
 ok = 0
 
@@ -103,6 +104,20 @@ try:
     ok += 1
 except ImportError:
     print("(jinja2 no instalado: se omite la prueba de plantillas)")
+
+# 4b) análisis de cruce
+a = cruce.analizar(con)
+check(sum(c["n"] for c in a["combinaciones"]) == 260, "combinaciones suman el total")
+check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
+check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
+check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")
+txt = "\n".join(cruce.resumen_texto(con))
+check("DEMO0" not in txt and "SRVDEMO" not in txt, "el resumen no muestra nombres de equipos")
+try:
+    env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
+    ok += 1
+except NameError:
+    pass
 
 # 5) archivo vacío no borra lo anterior
 con.close()

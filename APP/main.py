@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import cruce
 import db
 import importar as imp
 import views
@@ -110,6 +111,15 @@ def hallazgos(request: Request):
     try:
         return render(request, "hallazgos.html", ctx(
             request, con, pagina="hallazgos", hall=views.hallazgos(con, cfg)))
+    finally:
+        con.close()
+
+
+@app.get("/cruce", response_class=HTMLResponse)
+def ver_cruce(request: Request):
+    con = db.conectar()
+    try:
+        return render(request, "cruce.html", ctx(request, con, pagina="cruce", a=cruce.analizar(con)))
     finally:
         con.close()
 

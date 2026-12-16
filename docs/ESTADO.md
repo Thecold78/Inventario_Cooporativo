@@ -2,7 +2,9 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.2.0 (15/12/2026)
+## Versión actual: 0.3.0 (15/12/2026)
+- 0.3.0: pantalla **Cruce** (combinaciones de aplicaciones, equipos en una sola aplicación por dominio/DNS/OU, coincidencias por IP y por nombre parecido). `diagnostico.bat` agrega un resumen del cruce **sin nombres de equipos**, para compartir.
+- 0.2.0: estado de las VMs (apagada/suspendida: sólo se exige backup), versionado en GitHub con `inventario.ps1`.
 
 ## Fuentes (se reconocen por columnas, no por nombre de archivo)
 | Fuente | Rol | Columnas que la identifican | Nombre que se usa |
@@ -28,5 +30,5 @@ App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\I
 6 bajadas reconocidas; 2591 equipos consolidados.
 
 ## Pendiente
-1. Revisar con datos reales "Fuera de inventario" y "Sin clasificar" (2591 equipos parece alto: confirmar si son dispositivos de red de Nagios o nombres que no cruzan).
+1. Revisar con la pantalla Cruce / `diagnostico.bat` "Fuera de inventario" y "Sin clasificar" (2591 equipos parece alto: confirmar si son dispositivos de red de Nagios o nombres que no cruzan).
 2. Backup de servidores físicos: el reporte de Veeam cubre sólo VMs.

@@ -554,6 +554,14 @@ def importar(solo_diagnostico=False):
         faltan = [v[0] for k, v in db.FUENTES.items() if k not in elegidos]
         if faltan:
             log.append("   Sin archivo: " + ", ".join(faltan))
+        if db.DB_PATH.exists():
+            import cruce
+            con = db.conectar()
+            try:
+                if con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]:
+                    log += cruce.resumen_texto(con)
+            finally:
+                con.close()
         return log
 
     if db.DB_PATH.exists():

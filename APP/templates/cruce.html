@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Cruce{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Cruce entre aplicaciones</h1><div class="sub">Por qué un equipo queda en una sola aplicación, y posibles coincidencias que no se unieron. Todo se calcula en este equipo.</div></div></div>
+{% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
+<div class="grilla g2">
+<div class="tarjeta"><h2>En qué aplicaciones aparece cada equipo</h2>
+<p class="nota">{{ a.total }} equipos. Lo ideal es que la mayoría aparezca en varias a la vez.</p>
+<table><tr><th>Aplicaciones</th><th class="num">Equipos</th><th class="num">%</th></tr>
+{% for c in a.combinaciones[:15] %}<tr><td>{% for x in c.apps %}<span class="tag">{{ x }}</span> {% endfor %}{% if c.apps|length == 1 %}<span class="chip prob">sólo una</span>{% endif %}</td><td class="num">{{ c.n }}</td><td class="num">{{ '%.1f'|format(c.pct) }}</td></tr>{% endfor %}
+</table></div>
+<div class="tarjeta"><h2>Equipos en una sola aplicación</h2>
+<p class="nota">Agrupados por dominio, DNS u OU. Un grupo grande suele indicar otro dominio, dispositivos de red o un formato de nombre distinto.</p>
+{% for s in a.solo %}
+<h3 style="font-size:13px;margin:12px 0 6px">{{ s.app }} · {{ s.n }} </h3>
+<table>{% for g in s.segmentos %}<tr><td style="width:44%">{{ g.seg }}</td><td class="num" style="width:12%">{{ g.n }}</td><td><small style="color:var(--tx3)">{% for e in g.ejemplos %}<a href="/equipo/{{ e|urlencode }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}</small></td></tr>{% endfor %}</table>
+{% endfor %}
+</div></div>
+<div class="grilla g2" style="margin-top:16px">
+<div class="tarjeta"><h2>Misma IP, distinto nombre · {{ a.cand_ip|length }}</h2>
+<p class="nota">Pueden ser el mismo equipo con nombres distintos en cada aplicación. Ojo: en PCs con DHCP la IP pudo cambiar de dueño. Se ignoran {{ a.ips_compartidas }} IPs usadas por más de 4 equipos.</p>
+<div class="tabla-wrap" style="max-height:420px"><table><tr><th>IP</th><th>Equipos (aplicaciones)</th></tr>
+{% for c in a.cand_ip[:300] %}<tr><td>{{ c.ip }}</td><td>{% for k, apps in c.equipos %}<a href="/equipo/{{ k|urlencode }}">{{ k }}</a> <small style="color:var(--tx3)">({{ apps|join(', ') }})</small>{{ '<br>'|safe if not loop.last }}{% endfor %}</td></tr>
+{% else %}<tr><td colspan="2" class="vacio">Sin coincidencias.</td></tr>{% endfor %}</table></div></div>
+<div class="tarjeta"><h2>Nombres parecidos · {{ a.cand_nombre|length }}</h2>
+<p class="nota">Difieren sólo en un sufijo corto (-U, -NV, _OLD) o en guiones. Revisar si son el mismo equipo o un reemplazo.</p>
+<div class="tabla-wrap" style="max-height:420px"><table><tr><th>Raíz</th><th>Equipos (aplicaciones)</th></tr>
+{% for c in a.cand_nombre[:300] %}<tr><td>{{ c.raiz }}</td><td>{% for k, apps in c.equipos %}<a href="/equipo/{{ k|urlencode }}">{{ k }}</a> <small style="color:var(--tx3)">({{ apps|join(', ') }})</small>{{ '<br>'|safe if not loop.last }}{% endfor %}</td></tr>
+{% else %}<tr><td colspan="2" class="vacio">Sin coincidencias.</td></tr>{% endfor %}</table></div></div>
+</div>
+{% endif %}
+{% endblock %}
