@@ -43,8 +43,8 @@ def hallazgos_def(cfg):
          "backup='Falta'"),
         ("sin-edr", "Equipos sin SentinelOne", "Servidores y estaciones sin agente EDR o con el agente desinstalado.", "critico",
          f"edr IN ('Falta','Desinstalado') AND {usuarios}" + pr),
-        ("backup-problema", "Backup fallido o fuera de RPO", "El último job falló o el último punto de restauración es viejo.", "serio",
-         "backup IN ('Fallido','Desactualizado')"),
+        ("backup-problema", "Backup fallido, con advertencia o fuera de RPO", "El último job falló, terminó con advertencias o el último punto de restauración es viejo.", "serio",
+         "backup IN ('Fallido','Desactualizado','Advertencia')"),
         ("monitor-caido", "Hosts caídos en Nagios", "Nagios los informa DOWN o inalcanzables.", "serio",
          "alerta IN ('Caído','Inalcanzable')" + pr),
         ("edr-problema", "SentinelOne sin contacto o aislado", f"El agente no reporta hace más de {d} días o está aislado de la red.", "serio",
@@ -203,6 +203,39 @@ LICENCIAS = [
 ]
 
 
+def conciliacion(con, cfg):
+    """De las filas de cada bajada a las licencias en uso: cada paso con su cantidad."""
+    dias = cfg.get("dias_parque_activo", 90)
+    out = []
+    for fuente, nombre, agente in (("s1", "SentinelOne", "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado'"),
+                                   ("patch", "Patch Manager", "en_patch=1")):
+        filas = con.execute("SELECT COUNT(*) FROM registros WHERE fuente=?", (fuente,)).fetchone()[0]
+        unicos = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente=?", (fuente,)).fetchone()[0]
+        desinst = "edr='Desinstalado'" if fuente == "s1" else "0"
+        grupos = dict(con.execute(f"""
+            SELECT CASE WHEN COALESCE(obsoleto,0)=1 THEN 'reinst'
+                        WHEN COALESCE(baja,0)=1 THEN 'baja'
+                        WHEN {desinst} THEN 'desinst'
+                        WHEN COALESCE(parque,0)=0 THEN 'inactivo'
+                        WHEN {WINDOWS} THEN 'win'
+                        WHEN {LINUX} THEN 'linux'
+                        ELSE 'otro' END AS g, COUNT(*)
+            FROM equipos WHERE en_{fuente}=1 GROUP BY g""").fetchall())
+        g = lambda k: grupos.get(k, 0)  # noqa
+        pasos = [
+            ("menos", "Registro viejo de un equipo reinstalado", g("reinst"), "/equipos?h=reinstalados"),
+            ("menos", f"Sin actividad en {dias} días (inactivos)", g("inactivo"), f"/equipos?lic={fuente}&que=fuera"),
+            ("menos", "Agente desinstalado", g("desinst"), "/equipos?h=sin-edr") if fuente == "s1" else None,
+            ("menos", "Declarados dados de baja", g("baja"), "/equipos?h=baja-sigue"),
+            ("menos", "Appliance / sistema sin licencia", g("otro"), None),
+        ]
+        out.append({"fuente": fuente, "app": nombre, "filas": filas, "unicos": unicos, "repetidas": filas - unicos,
+                    "pasos": [p_ for p_ in pasos if p_ and p_[2]],
+                    "win": g("win"), "linux": g("linux"), "en_uso": g("win") + g("linux"),
+                    "cuadra": unicos == sum(grupos.values())})
+    return out
+
+
 def filtro_lic(lid, que):
     """que: cubrir | hoy | faltan | fuera (licencias en uso fuera del parque)."""
     for i, _, _, univ, cub, _ in LICENCIAS:
@@ -240,6 +273,8 @@ def parque(con, cfg):
     for herr, cub in (("s1", "en_s1=1 AND edr != 'Desinstalado'"), ("patch", "en_patch=1")):
         nec[f"{herr}_hoy"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND {cub}")
         nec[f"{herr}_faltan"] = nec["total"] - nec[f"{herr}_hoy"]
+        nec[f"{herr}_faltan_win"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND NOT ({cub})")
+        nec[f"{herr}_faltan_linux"] = nec[f"{herr}_faltan"] - nec[f"{herr}_faltan_win"]
     k["nec"] = nec
     lic = []
     for lid, herr, cuenta, univ, cub, contemplado in LICENCIAS:

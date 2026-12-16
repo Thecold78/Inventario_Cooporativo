@@ -8,12 +8,12 @@
 {% else %}
 {% include "_licencias.html" %}
 <div class="kpis">
-  <a class="kpi" href="/equipos"><div class="et">Equipos únicos</div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · {{ k.apagadas }} apagadas</div></a>
+  <a class="kpi" href="/equipos"><div class="et">Equipos únicos<span class="info" data-tip="Todos los equipos distintos que aparecen en al menos una bajada (incluye red, inactivos y registros viejos). No es el número de licencias: ese está en el recuadro de arriba.">i</span></div><div class="v">{{ "{:,}".format(k.total).replace(",", ".") }}</div><div class="d">{{ k.virtuales }} VMs · {{ k.apagadas }} apagadas</div></a>
   <a class="kpi" href="/equipos?cat=Servidor"><div class="et">Servidores</div><div class="v">{{ k.servidores }}</div><div class="d">físicos y virtuales</div></a>
   <a class="kpi" href="/equipos?cat=Estación"><div class="et">Estaciones</div><div class="v">{{ k.estaciones }}</div><div class="d">PC y notebooks</div></a>
-  <a class="kpi" href="/equipos?h=duplicados"><div class="et">Duplicados</div><div class="v">{{ k.duplicados }}</div><div class="d">{{ k.reinstalados }} reinstalados</div></a>
-  <a class="kpi" href="/equipos?h=fuera-inventario"><div class="et">Fuera de inventario</div><div class="v">{{ k.fuera }}</div><div class="d">ni en AD ni en vCenter</div></a>
-  <a class="kpi" href="/equipos?h=sin-clasificar"><div class="et">Sin clasificar</div><div class="v">{{ k.sin_clasificar }}</div><div class="d">sin sistema operativo</div></a>
+  <a class="kpi" href="/equipos?h=duplicados"><div class="et">Duplicados<span class="info" data-tip="Equipos que aparecen más de una vez en una misma aplicación, o con la misma serie y otro nombre (reinstalados).">i</span></div><div class="v">{{ k.duplicados }}</div><div class="d">{{ k.reinstalados }} reinstalados</div></a>
+  <a class="kpi" href="/equipos?h=fuera-inventario"><div class="et">Fuera de inventario<span class="info" data-tip="Aparecen en alguna herramienta pero no en Active Directory ni en vCenter (otros dominios, red, Linux físicos).">i</span></div><div class="v">{{ k.fuera }}</div><div class="d">ni en AD ni en vCenter</div></a>
+  <a class="kpi" href="/equipos?h=sin-clasificar"><div class="et">Sin clasificar<span class="info" data-tip="Ninguna bajada informa su sistema operativo; en general son equipos de red que sólo están en Nagios.">i</span></div><div class="v">{{ k.sin_clasificar }}</div><div class="d">sin sistema operativo</div></a>
 </div>
 <div class="grilla g2">
   <div class="tarjeta">

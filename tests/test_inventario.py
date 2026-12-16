@@ -47,6 +47,8 @@ check(importar.norm_uuid("5CD62329VZ") is None, "una serie física no es UUID")
 check(str(importar.fecha("oct. 13, 2026 07:41 p. m.")) == "2026-10-13 19:41:00", "fecha Patch Manager")
 check(str(importar.fecha("Dec 15, 2026 04:44:56 PM")) == "2026-12-15 16:44:56", "fecha SentinelOne")
 check(str(importar.fecha("5/12/2026 16:10")) == "2026-12-05 16:10:00", "fecha AD d/m/aaaa")
+check(str(importar.fecha("2025/12/29 19:01:02")) == "2025-12-29 19:01:02", "fecha vCenter aaaa/mm/dd")
+check(importar.fecha("1969/12/31 21:00:00") is None, "fecha vacía de VMware (1969)")
 
 # 1b) Patch Manager: reporte de estado de parches (otro formato), incluso con encabezado mal codificado
 import io  # noqa: E402
@@ -201,6 +203,12 @@ check(L["s1"]["cubrir"] + L["s1-linux"]["cubrir"] + k["nec"]["otros"] == k["parq
 check(L["patch-linux"]["cubrir"] == q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%'"), "Linux aparte")
 check(L["s1"]["faltan"] == L["s1"]["cubrir"] - L["s1"]["hoy"], "faltan = a cubrir - hoy")
 check(L["s1"]["fuera"] >= 1 and L["patch"]["fuera"] >= 1, "los reinstalados cuentan como recuperables")
+for c_ in views.conciliacion(con, cfg):
+    check(c_["cuadra"], f"conciliación {c_['app']}: los grupos suman los equipos únicos")
+    check(c_["unicos"] - sum(p_[2] for p_ in c_["pasos"]) == c_["en_uso"], f"conciliación {c_['app']}: únicos − pasos = en uso")
+    hoy_ = k["nec"]["s1_hoy" if c_["fuente"] == "s1" else "patch_hoy"]
+    check(c_["en_uso"] == hoy_, f"conciliación {c_['app']}: coincide con 'hoy' del recuadro ({c_['en_uso']} vs {hoy_})")
+check(k["nec"]["s1_faltan_win"] + k["nec"]["s1_faltan_linux"] == k["nec"]["s1_faltan"], "faltan = Windows + Linux")
 check(views.hallazgos(con, cfg)[[x["id"] for x in views.hallazgos(con, cfg)].index("reinstalados")]["n"] == 2, "hallazgo reinstalados")
 tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
 check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
@@ -219,7 +227,8 @@ try:
     env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
                                            excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con))
-    env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic)
+    env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic,
+                                           conc=views.conciliacion(con, cfg))
     ok += 1
 except NameError:
     pass

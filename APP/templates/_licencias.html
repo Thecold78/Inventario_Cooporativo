@@ -9,8 +9,9 @@
   </div>
   <div class="lic-pie">
     Cada equipo necesita una licencia de cada herramienta.
-    SentinelOne: hoy {{ n.s1_hoy }} · <b>faltan {{ n.s1_faltan }}</b>.
-    Patch Manager: hoy {{ n.patch_hoy }} · <b>faltan {{ n.patch_faltan }}</b>.
+    SentinelOne: hoy {{ n.s1_hoy }} · <b>faltan {{ n.s1_faltan }}</b> ({{ n.s1_faltan_win }} Windows · {{ n.s1_faltan_linux }} Linux).
+    Patch Manager: hoy {{ n.patch_hoy }} · <b>faltan {{ n.patch_faltan }}</b> ({{ n.patch_faltan_win }} Windows · {{ n.patch_faltan_linux }} Linux).
+    <span style="color:var(--tx3)">El detalle de cómo se cuenta está en Parque y licencias.</span>
     {% if n.otros %}Appliances / sin sistema (no requieren licencia): {{ n.otros }}.{% endif %}
   </div>
 </a>

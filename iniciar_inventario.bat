@@ -1,6 +1,7 @@
 @echo off
 title Inventario Cooporativo
 cd /d "%~dp0APP"
+if exist "%~dp0.apagado" del "%~dp0.apagado"
 set PY=C:\Users\dmedina\AppData\Local\Python\bin\python.exe
 if not exist "%PY%" set PY=python
 
@@ -16,6 +17,10 @@ timeout /t 2 /nobreak >nul
 echo Iniciando Inventario Cooporativo. Se abrira el navegador en unos segundos...
 start "" /min powershell -NoProfile -Command "Start-Sleep 4; Start-Process 'http://127.0.0.1:8001/'"
 "%PY%" -m uvicorn main:app --host 127.0.0.1 --port 8001
+if exist "%~dp0.apagado" (
+  del "%~dp0.apagado"
+  exit
+)
 echo.
 echo La aplicacion se detuvo. Si ves un error arriba, copialo y pasamelo.
 pause

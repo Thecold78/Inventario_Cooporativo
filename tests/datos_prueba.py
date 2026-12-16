@@ -70,7 +70,7 @@ def generar(raw):
     for s in srv:
         ps = "poweredOn" if random.random() > .05 else "poweredOff"
         po = hoy - timedelta(days=_rnd_po.randint(1, 400))   # RNG aparte: no altera el resto de los datos
-        filas.append({"VM": s["n"], "Powerstate": ps, "PowerOn": f"{po.day:02d}/{po.month:02d}/{po.year} {po.hour}:{po.minute:02d}", "Template": "False",
+        filas.append({"VM": s["n"], "Powerstate": ps, "PowerOn": po.strftime("%Y/%m/%d %H:%M:%S"), "Template": "False",
                       "SRM Placeholder": "False", "DNS Name": "" if s["n"] == "SRVDEMO07" else s["n"].lower() + ".demo.local",
                       "Primary IP Address": s["ip"], "Cluster": "CLUSTER_DEMO", "Host": "esx01.demo.local", "Datacenter": "DC_DEMO",
                       "OS according to the VMware Tools": s["so"], "SMBIOS UUID": fmt_uuid(s["uuid"]), "Annotation": "Servidor de prueba",

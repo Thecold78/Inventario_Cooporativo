@@ -11,13 +11,30 @@
 <a class="btn sec" href="/equipos.csv?parq=1">Exportar parque (CSV)</a></div>
 {% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
 {% include "_licencias.html" %}
+<div class="tarjeta" style="margin-bottom:16px"><h2>¿Cómo se llega a estos números?</h2>
+<p class="nota">Paso a paso, desde las filas de cada bajada hasta las licencias en uso. Por eso la consola de cada herramienta muestra un número distinto al de este reporte.</p>
+<div class="conc">
+{% for c in conc %}
+<div><h3 style="font-size:14px;margin:4px 0 8px">{{ c.app }}</h3>
+  <div class="conc-paso sub"><span class="op"></span><span>Filas en la bajada (lo que muestra la consola)</span><span class="n">{{ c.filas }}</span></div>
+  <div class="conc-paso"><span class="op">−</span><span><a href="/equipos?h=duplicados">Filas repetidas (el mismo equipo más de una vez)</a></span><span class="n">{{ c.repetidas }}</span></div>
+  <div class="conc-paso sub"><span class="op">=</span><span>Equipos únicos</span><span class="n">{{ c.unicos }}</span></div>
+  {% for tipo, texto, n, link in c.pasos %}
+  <div class="conc-paso"><span class="op">−</span><span>{% if link %}<a href="{{ link }}">{{ texto }}</a>{% else %}{{ texto }}{% endif %}</span><span class="n">{{ n }}</span></div>
+  {% endfor %}
+  <div class="conc-paso total"><span class="op">=</span><span>Licencias en uso en el parque <small style="color:var(--tx2);font-weight:400">(Windows {{ c.win }} · Linux {{ c.linux }})</small></span><span class="n">{{ c.en_uso }}</span></div>
+</div>
+{% endfor %}
+</div>
+<p class="nota" style="margin:10px 0 0">Necesarias {{ k.nec.total }} − en uso = faltan. SentinelOne: {{ k.nec.total }} − {{ k.nec.s1_hoy }} = <b>{{ k.nec.s1_faltan }}</b> ({{ k.nec.s1_faltan_win }} Windows · {{ k.nec.s1_faltan_linux }} Linux). Patch Manager: {{ k.nec.total }} − {{ k.nec.patch_hoy }} = <b>{{ k.nec.patch_faltan }}</b> ({{ k.nec.patch_faltan_win }} Windows · {{ k.nec.patch_faltan_linux }} Linux).</p>
+</div>
 <div class="kpis">
-  <a class="kpi" href="/equipos?parq=1"><div class="et">Parque activo</div><div class="v">{{ k.parque }}</div><div class="d">equipos a considerar</div></a>
-  <a class="kpi" href="/equipos?parq=1&dom=en"><div class="et">En dominio</div><div class="v">{{ k.en_dominio }}</div><div class="d">{{ k.pct_dom }}% del parque</div></a>
-  <a class="kpi" href="/equipos?parq=1&dom=fuera"><div class="et">Fuera de dominio</div><div class="v">{{ k.fuera }}</div><div class="d">{{ 100 - k.pct_dom if k.parque else 0 }}% del parque</div></a>
-  <a class="kpi" href="/equipos?parq=0"><div class="et">Inactivos (excluidos)</div><div class="v">{{ k.inactivos }}</div><div class="d">sin actividad en {{ k.dias }} días</div></a>
-  <a class="kpi" href="/equipos?h=reinstalados"><div class="et">Reinstalados (excluidos)</div><div class="v">{{ k.reinstalados }}</div><div class="d">registro viejo, ocupa licencia</div></a>
-  <a class="kpi" href="/cruce"><div class="et">Red (excluidos)</div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
+  <a class="kpi" href="/equipos?parq=1"><div class="et">Parque activo<span class="info" data-tip="Equipos con actividad en AD, SentinelOne o Patch Manager en los últimos {{ k.dias }} días, o VMs encendidas. No cuenta: equipos de red, registros viejos de reinstalados ni dados de baja.">i</span></div><div class="v">{{ k.parque }}</div><div class="d">equipos a considerar</div></a>
+  <a class="kpi" href="/equipos?parq=1&dom=en"><div class="et">En dominio<span class="info" data-tip="Del parque activo, los que pertenecen a {{ k.propios }} (según AD, o el dominio que informa SentinelOne / Patch Manager).">i</span></div><div class="v">{{ k.en_dominio }}</div><div class="d">{{ k.pct_dom }}% del parque</div></a>
+  <a class="kpi" href="/equipos?parq=1&dom=fuera"><div class="et">Fuera de dominio<span class="info" data-tip="Del parque activo, los de otro dominio (ej. FACTURACION), workgroup o sin dato.">i</span></div><div class="v">{{ k.fuera }}</div><div class="d">{{ 100 - k.pct_dom if k.parque else 0 }}% del parque</div></a>
+  <a class="kpi" href="/equipos?parq=0"><div class="et">Inactivos (excluidos)<span class="info" data-tip="Figuran en alguna bajada pero sin actividad en {{ k.dias }} días. No piden licencia; si tienen agente, es recuperable.">i</span></div><div class="v">{{ k.inactivos }}</div><div class="d">sin actividad en {{ k.dias }} días</div></a>
+  <a class="kpi" href="/equipos?h=reinstalados"><div class="et">Reinstalados (excluidos)<span class="info" data-tip="Misma serie con otro nombre: el registro viejo sigue cargado y ocupa licencia. Hay que quitarlo de la consola.">i</span></div><div class="v">{{ k.reinstalados }}</div><div class="d">registro viejo, ocupa licencia</div></a>
+  <a class="kpi" href="/cruce"><div class="et">Red (excluidos)<span class="info" data-tip="Equipos que sólo están en Nagios (switches, firewalls, etc.). No llevan licencia de SentinelOne ni de Patch Manager.">i</span></div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
 </div>
 <div class="grilla g2">
 <div class="tarjeta"><h2>Por sistema operativo</h2><p class="nota">Sólo equipos del parque activo. Clic en un número para ver los equipos.</p>

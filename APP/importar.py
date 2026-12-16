@@ -71,6 +71,7 @@ _FECHA_ES = re.compile(
 FORMATOS = ["%b %d, %Y %I:%M:%S %p", "%b %d, %Y %I:%M %p", "%b %d, %Y",
             "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y",
             "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d",
+            "%Y/%m/%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y/%m/%d",
             "%d.%m.%Y %H:%M:%S", "%d.%m.%Y", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y"]
 
 
@@ -99,7 +100,8 @@ def fecha(v):
     s2 = s.split(".")[0] if re.match(r"^\d{4}-\d{2}-\d{2}T", s) else s
     for f in FORMATOS:
         try:
-            return datetime.strptime(s2, f)
+            d = datetime.strptime(s2, f)
+            return None if d.year < 1980 else d   # 1969/12/31 = fecha vacía en vCenter
         except ValueError:
             continue
     return None
@@ -178,20 +180,23 @@ def leer_veeam(path: Path):
             if len(celdas) == 1 and isinstance(celdas[0][1], str):
                 t = celdas[0][1].strip()
                 tl = t.lower()
-                if tl.startswith("unprotected vms"):
+                if tl.startswith(("unprotected vms", "vm no protegidas", "máquinas virtuales no protegidas")):
                     seccion, estado, motivo = "desprotegida", None, None
-                elif tl.startswith("protected vms") and "(" in t:
+                elif tl.startswith(("protected vms", "vm protegidas", "máquinas virtuales protegidas")) and "(" in t:
                     seccion, estado, motivo = "protegida", None, None
-                elif tl.startswith("status:"):
+                elif tl.startswith(("status:", "estado:")):
                     estado = t.split(":", 1)[1].strip()
-                elif tl.startswith("unprotected time:"):
+                elif tl.startswith(("unprotected time:", "tiempo sin protección:", "tiempo sin proteccion:")):
                     motivo = t.split(":", 1)[1].strip()
-                elif tl.startswith("location:"):
+                elif tl.startswith(("location:", "ubicación:", "ubicacion:")):
                     ubicacion = t.split(":", 1)[1].strip()
                 continue
             textos = [str(c).strip() for _, c in celdas]
-            if "VM Name" in textos:
-                columnas = {str(c).strip(): i for i, c in celdas}
+            if "VM Name" in textos or "Nombre de VM" in textos:
+                alias = {"Nombre de VM": "VM Name", "Tipo de protección": "Protection Type", "Nombre del trabajo": "Job Name",
+                         "Puntos de restauración disponibles": "Available Restore Points",
+                         "Último punto de restauración": "Latest Restore Point"}
+                columnas = {alias.get(str(c).strip(), str(c).strip()): i for i, c in celdas}
                 continue
             if not columnas or not seccion:
                 continue
@@ -371,7 +376,7 @@ def p_nagios(filas, cfg):
     return out
 
 
-PRIORIDAD_BKP = {"OK": 4, "Fallido": 3, "Desactualizado": 2, "Sin backup": 1}
+PRIORIDAD_BKP = {"OK": 5, "Advertencia": 4, "Fallido": 3, "Desactualizado": 2, "Sin backup": 1}
 
 
 def p_veeam(filas, cfg):
@@ -381,8 +386,13 @@ def p_veeam(filas, cfg):
         if not vm:
             continue
         if f["_seccion"] == "protegida":
-            est = "OK" if (f["_estado"] or "").lower().startswith("success") else \
-                  ("Fallido" if (f["_estado"] or "").lower().startswith("fail") else (f["_estado"] or "Advertencia"))
+            e = (f["_estado"] or "").lower()
+            if e.startswith(("success", "correct", "exito", "éxito", "ok")):
+                est = "OK"
+            elif e.startswith(("fail", "error", "fall")):
+                est = "Fallido"
+            else:
+                est = "Advertencia"   # Warning / Advertencia / sin estado
         else:
             est = "Sin backup" if "no backup" in (f["_motivo"] or "").lower() else "Desactualizado"
         ult = fecha(f.get("Latest Restore Point"))
@@ -613,9 +623,10 @@ def reconstruir_equipos(con, cfg):
         a_cubrir = [c for c, e in (("EDR", edr), ("Parches", parches)) if e == "No contemplado"]
         estados = {"EDR": edr, "Parches": parches, "Alerta": alerta, "Backup": backup}
         faltan, problemas = [], []
-        vm_estado = next((r["estado"] for r in f.get("vcenter", []) if r["estado"]), None)
-        vm_encendido = next((json.loads(r["detalle"]).get("Último encendido") for r in f.get("vcenter", [])
-                             if json.loads(r["detalle"]).get("Último encendido")), None)
+        estados_vm = [r["estado"] for r in f.get("vcenter", []) if r["estado"]]
+        vm_estado = ("Encendida" if "Encendida" in estados_vm else (estados_vm[0] if estados_vm else None))
+        vm_encendido = max((json.loads(r["detalle"]).get("Último encendido") for r in f.get("vcenter", [])
+                            if json.loads(r["detalle"]).get("Último encendido")), default=None)
         apagada = vm_estado in ("Apagada", "Suspendida")
         exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
         if clave in reinstalados or baja:   # registro viejo o dado de baja: no se le exige nada
@@ -747,6 +758,13 @@ def importar(solo_diagnostico=False):
         faltan = [v[0] for k, v in db.FUENTES.items() if k not in elegidos]
         if faltan:
             log.append("   Sin archivo: " + ", ".join(faltan))
+        if "veeam" in elegidos:
+            from collections import Counter
+            cnt = Counter((f["_seccion"], f["_estado"] or f["_motivo"] or "-") for f in elegidos["veeam"][1])
+            log.append("")
+            log.append("Veeam - estados tal como vienen en el reporte (filas):")
+            for (sec, est), n in cnt.most_common():
+                log.append(f"  {n:>6}  {sec}: {est}")
         if db.DB_PATH.exists():
             import cruce
             con = db.conectar()

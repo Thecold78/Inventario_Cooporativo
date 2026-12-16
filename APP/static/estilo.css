@@ -159,3 +159,19 @@ pre.log { background: var(--sup2); border: 1px solid var(--borde); border-radius
 .lic-sep { width: 1px; align-self: stretch; background: var(--borde); }
 .lic-pie { color: var(--tx2); font-size: 13px; }
 .lic-pie b { color: var(--crit-tx); }
+
+/* Cerrar aplicación */
+.cerrar { margin: 14px 8px 10px; background: transparent; border: 1px solid rgba(255,255,255,.18); color: var(--lado-tx); border-radius: 8px; padding: 8px 10px; font: inherit; cursor: pointer; text-align: left; }
+.cerrar:hover { background: rgba(220,60,61,.18); border-color: var(--crit); color: #fff; }
+#cerrado { position: fixed; inset: 0; background: var(--plano); z-index: 100; place-items: center; text-align: center; color: var(--tx); }
+#cerrado h2 { font-size: 22px; margin: 10px 0; }
+#cerrado p { color: var(--tx2); line-height: 1.6; }
+/* Cómo se cuenta */
+.conc { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .conc { grid-template-columns: 1fr; } }
+.conc-paso { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--borde); align-items: center; }
+.conc-paso .op { color: var(--tx3); font-weight: 700; text-align: center; }
+.conc-paso .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.conc-paso.total { border-bottom: 0; border-top: 2px solid var(--tx); margin-top: 2px; font-weight: 650; }
+.conc-paso.sub { background: var(--sup2); border-radius: 6px; padding: 7px 6px; }
+.info { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--tx3); color: var(--tx3); font-size: 10px; font-weight: 700; margin-left: 4px; cursor: help; vertical-align: 1px; }

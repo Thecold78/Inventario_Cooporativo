@@ -1,6 +1,8 @@
 """Inventario Cooporativo - aplicación web local (http://127.0.0.1:8001)."""
 import csv
 import io
+import os
+import threading
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
@@ -194,13 +196,30 @@ def historial_csv(q: str = ""):
                              headers={"Content-Disposition": "attachment; filename=historial_estados.csv"})
 
 
+@app.get("/ping")
+def ping():
+    return {"ok": True, "version": db.VERSION}
+
+
+@app.post("/apagar")
+def apagar():
+    """Cierra la aplicación: deja una marca para que el .bat no quede esperando y termina el proceso."""
+    try:
+        (db.BASE / ".apagado").write_text("1", encoding="utf-8")
+    except OSError:
+        pass
+    threading.Timer(0.8, lambda: os._exit(0)).start()
+    return {"ok": True}
+
+
 @app.get("/parque", response_class=HTMLResponse)
 def ver_parque(request: Request):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
         k, fuera_por, por_so, lic = views.parque(con, cfg)
-        return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic))
+        return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so,
+                                                  lic=lic, conc=views.conciliacion(con, cfg)))
     finally:
         con.close()
 

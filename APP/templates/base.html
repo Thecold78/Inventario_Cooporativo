@@ -18,6 +18,7 @@
     <a href="/cruce" class="{{ 'act' if pagina=='cruce' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Cruce</a>
     <a href="/importar" class="{{ 'act' if pagina=='importar' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Importar</a>
   </nav>
+  <button class="cerrar" type="button" onclick="cerrarApp()" data-tip="Detiene la aplicación y cierra todas sus pestañas">⏻ Cerrar aplicación</button>
   <div class="pie">Versión {{ VERSION }} · local 127.0.0.1<br>Los datos no salen de este equipo.</div>
 </aside>
 <main>
@@ -28,10 +29,31 @@
   {% block contenido %}{% endblock %}
 </main>
 <div id="tip"></div>
+<div id="cerrado" style="display:none"><div><div style="font-size:40px">⏻</div><h2>Inventario Cooporativo se cerró</h2>
+<p>La aplicación ya no está corriendo. Podés cerrar esta pestaña.<br>Para volver a usarla, ejecutá <code>iniciar_inventario.bat</code> o <code>.\inventario.ps1 iniciar</code>.</p></div></div>
 <script>
 const tip = document.getElementById('tip');
 document.addEventListener('mouseover', e => { const t = e.target.closest('[data-tip]'); if (!t) { tip.style.display='none'; return; } tip.textContent = t.dataset.tip; tip.style.display='block'; });
 document.addEventListener('mousemove', e => { if (tip.style.display==='block') { const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x+'px'; tip.style.top = (e.clientY + 16)+'px'; } });
+const canal = ('BroadcastChannel' in window) ? new BroadcastChannel('inventario-cooporativo') : null;
+function mostrarCerrado() {
+  document.getElementById('cerrado').style.display = 'grid';
+  setTimeout(() => { try { window.close(); } catch (e) {} }, 300);
+}
+async function cerrarApp() {
+  if (!confirm('¿Cerrar Inventario Cooporativo? Se detiene la aplicación y se cierran todas sus pestañas.')) return;
+  try { await fetch('/apagar', {method: 'POST'}); } catch (e) {}
+  if (canal) canal.postMessage('cerrar');
+  mostrarCerrado();
+}
+if (canal) canal.onmessage = (e) => { if (e.data === 'cerrar') mostrarCerrado(); };
+// Si la aplicación se detuvo por otro medio (se cerró la ventana negra), avisar en la pestaña.
+let fallos = 0;
+setInterval(async () => {
+  if (document.getElementById('cerrado').style.display === 'grid') return;
+  try { const r = await fetch('/ping', {cache: 'no-store'}); fallos = r.ok ? 0 : fallos + 1; } catch (e) { fallos++; }
+  if (fallos >= 2) mostrarCerrado();
+}, 15000);
 </script>
 </body>
 </html>
