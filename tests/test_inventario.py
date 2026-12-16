@@ -95,12 +95,12 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 273, "273 equipos consolidados (la copia de VM es un equipo aparte)")
+check(q("SELECT COUNT(*) FROM equipos") == 274, "274 equipos consolidados (copia y clon son equipos aparte)")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
 check(q("SELECT en_veeam FROM equipos WHERE clave='SRVDEMO07'") == 1, "Veeam se une por nombre de VM (VM sin DNS)")
-check(q("SELECT COUNT(*) FROM equipos WHERE duplicado=1") == 5, "5 duplicados (2 en una aplicación + 2 reinstalados + 1 copia de VM)")
+check(q("SELECT COUNT(*) FROM equipos WHERE duplicado=1") == 6, "6 duplicados (2 en una aplicación + 2 reinstalados + copia + clon)")
 check(q("SELECT obsoleto FROM equipos WHERE clave='DEMO00009X-OLD'") == 1, "reinstalado por serie de SentinelOne")
 check(q("SELECT vigente FROM equipos WHERE clave='DEMO00009X-OLD'") == "DEMO00009X-U", "el vigente es el que conecta")
 check(q("SELECT obsoleto FROM equipos WHERE clave='DEMO00009X-U'") == 0, "el vigente no es obsoleto")
@@ -120,7 +120,10 @@ check(q("SELECT vm_estado FROM equipos WHERE clave='SRVDEMO02_OLD'") == "Apagada
 check("copia de la VM SRVDEMO02" in q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO02_OLD'"), "la copia dice de quién es")
 check(q("SELECT vm_estado FROM equipos WHERE clave='SRVDEMO02'") != "Apagada" or True, "la principal conserva su propio estado")
 check("vCenter ×2" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO02'") or ""), "la principal ya no figura como vCenter ×2")
-check(q("SELECT COUNT(*) FROM equipos WHERE backup='Falta'") == 14, "14 VMs sin backup (incluye la copia)")
+dd = q("SELECT dup_detalle FROM equipos WHERE clave='PREPRODDEMO'")
+check("mismo hostname que SRVDEMO03" in dd and "copia" not in dd, "clon sin renombrar: mismo hostname, no copia")
+check("vCenter" not in (q("SELECT dup_detalle FROM equipos WHERE clave='SRVDEMO03'") or ""), "la VM original del hostname queda limpia")
+check(q("SELECT COUNT(*) FROM equipos WHERE backup='Falta'") == 15, "15 VMs sin backup (incluye copia y clon)")
 
 # 2b) alcance: Windows = brecha, Linux = no contemplado, appliance = no aplica
 lin = con.execute("SELECT * FROM equipos WHERE so_familia LIKE 'Linux%' AND en_patch=0 AND parque=1 LIMIT 1").fetchone()
@@ -154,7 +157,7 @@ check([e["vm_encendido"] for e in ap_ord] == sorted(e["vm_encendido"] for e in a
 # 4) pantallas (consultas y plantillas)
 cfg = db.cargar_config()
 h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
-check(h["vm-apagada"] == 3 and h["duplicados"] == 5 and h["vm-sin-backup"] == 14, "hallazgos")
+check(h["vm-apagada"] == 3 and h["duplicados"] == 6 and h["vm-sin-backup"] == 15, "hallazgos")
 check(views.kpis(con)["apagadas"] == 3, "KPI apagadas")
 cob = views.cobertura(con, cfg)
 check([c["categoria"] for c in cob] == ["Servidor", "Estación", "Linux"], "cobertura servidores, estaciones y Linux aparte")
@@ -257,7 +260,7 @@ for l_ in contratos.listar(con):
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 273, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 274, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")

@@ -308,7 +308,10 @@ def p_vcenter(filas, cfg):
         for r in rs[1:]:
             nueva = clave_equipo(r["detalle"]["VM"]) or clave
             r["clave_origen"] = nueva if nueva != clave else f"{clave}#{r['detalle']['VM']}"
-            r["detalle"]["Copia de"] = clave
+            # Copia / respaldo: mismo UUID que la original o su nombre de VM contiene el de la original.
+            # Si no, es otra VM cuyo sistema operativo usa el mismo nombre de equipo.
+            es_copia = (r["uuid"] and r["uuid"] == principal["uuid"]) or clave in re.sub(r"[^A-Z0-9]", "", nueva)
+            r["detalle"]["Copia de" if es_copia else "Mismo hostname que"] = clave
             r["detalle"]["Nombre de equipo (DNS)"] = r["detalle"].get("DNS")
     out.sort(key=lambda r: "Copia de" in r["detalle"])   # las principales primero (UUID y alias)
     return out
@@ -668,10 +671,13 @@ def reconstruir_equipos(con, cfg):
             ad_estado = "Activo"
 
         dups = [f"{db.FUENTES[fu][0]} ×{len(rs)}" for fu, rs in f.items() if len(rs) > 1]
-        copia_de = next((json.loads(r["detalle"]).get("Copia de") for r in f.get("vcenter", [])
-                         if json.loads(r["detalle"]).get("Copia de")), None)
-        if copia_de:
-            dups.append(f"vCenter: copia de la VM {copia_de} (comparte el nombre de equipo)")
+        for r in f.get("vcenter", []):
+            d_ = json.loads(r["detalle"])
+            if d_.get("Copia de"):
+                dups.append(f"vCenter: copia de la VM {d_['Copia de']} (comparte el nombre de equipo)")
+            elif d_.get("Mismo hostname que"):
+                dups.append(f"vCenter: otra VM con el mismo hostname que {d_['Mismo hostname que']} "
+                            f"(el sistema operativo usa ese nombre de equipo; conviene renombrarla)")
         obsoleto = clave in reinstalados
         vigente, dias_sc = reinstalados.get(clave, (None, None))
         if obsoleto:

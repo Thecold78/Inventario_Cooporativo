@@ -80,6 +80,10 @@ def generar(raw):
                   "DNS Name": "srvdemo02.demo.local", "Cluster": "CLUSTER_DEMO",
                   "OS according to the VMware Tools": "Windows Server 2019 Standard",
                   "SMBIOS UUID": "4211aaaa-bbbb-cccc-dddd-eeeeffff0002"})
+    filas.append({"VM": "PREPRODDEMO", "Powerstate": "poweredOn", "PowerOn": "2026/11/01 10:00:00", "Template": "False",
+                  "SRM Placeholder": "False", "DNS Name": "srvdemo03.demo.local", "Cluster": "CLUSTER_DEMO",
+                  "OS according to the VMware Tools": "Windows Server 2019 Standard",
+                  "SMBIOS UUID": "4211aaaa-bbbb-cccc-dddd-eeeeffff0003"})
     filas.append({"VM": "VCSADEMO", "Powerstate": "poweredOn", "Template": "False", "SRM Placeholder": "False",   # appliance
                   "DNS Name": "vcsademo.demo.local", "Primary IP Address": "192.168.50.200", "Cluster": "CLUSTER_DEMO",
                   "OS according to the VMware Tools": "VMware Photon OS (64-bit)",
