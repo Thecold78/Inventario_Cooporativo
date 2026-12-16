@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block titulo %}Parque y licencias{% endblock %}
+{% block contenido %}
+{% macro fila(l) %}<tr><td><b>{{ l.herr }}</b></td><td style="color:var(--tx2)">{{ l.cuenta }}</td>
+<td class="num"><a href="/equipos?lic={{ l.id }}&que=cubrir"><b>{{ l.cubrir }}</b></a></td>
+<td class="num"><a href="/equipos?lic={{ l.id }}&que=hoy">{{ l.hoy }}</a></td>
+<td class="num">{% if l.faltan %}<a href="/equipos?lic={{ l.id }}&que=faltan"><span class="chip falta">✘ {{ l.faltan }}</span></a>{% else %}<span class="chip ok">✔ 0</span>{% endif %}</td>
+<td class="num">{% if l.fuera is none %}—{% elif l.fuera %}<a href="/equipos?lic={{ l.id }}&que=fuera"><span class="chip prob">↺ {{ l.fuera }}</span></a>{% else %}0{% endif %}</td></tr>{% endmacro %}
+
+<div class="cab"><div><h1>Parque y licencias</h1><div class="sub">Equipos activos (actividad en los últimos {{ k.dias }} días o VM encendida). Dominio propio: {{ k.propios }}. Los equipos de red que sólo están en Nagios no cuentan.</div></div>
+<a class="btn sec" href="/equipos.csv?parq=1">Exportar parque (CSV)</a></div>
+{% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
+<div class="kpis">
+  <a class="kpi" href="/equipos?parq=1"><div class="et">Parque activo</div><div class="v">{{ k.parque }}</div><div class="d">equipos a considerar</div></a>
+  <a class="kpi" href="/equipos?parq=1&dom=en"><div class="et">En dominio</div><div class="v">{{ k.en_dominio }}</div><div class="d">{{ k.pct_dom }}% del parque</div></a>
+  <a class="kpi" href="/equipos?parq=1&dom=fuera"><div class="et">Fuera de dominio</div><div class="v">{{ k.fuera }}</div><div class="d">{{ 100 - k.pct_dom if k.parque else 0 }}% del parque</div></a>
+  <a class="kpi" href="/equipos?parq=0"><div class="et">Inactivos (excluidos)</div><div class="v">{{ k.inactivos }}</div><div class="d">sin actividad en {{ k.dias }} días</div></a>
+  <a class="kpi" href="/cruce"><div class="et">Red (excluidos)</div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
+</div>
+<div class="grilla g2">
+<div class="tarjeta"><h2>Por sistema operativo</h2><p class="nota">Sólo equipos del parque activo. Clic en un número para ver los equipos.</p>
+<table><tr><th>Sistema</th><th class="num">Total</th><th class="num">En dominio</th><th class="num">Fuera</th><th class="num">Servidores</th><th class="num">Estaciones</th><th class="num">VMs</th></tr>
+{% for s in por_so %}<tr><td>{{ s.so }}</td>
+<td class="num"><a href="/equipos?parq=1&sof={{ s.so|urlencode }}"><b>{{ s.total }}</b></a></td>
+<td class="num"><a href="/equipos?parq=1&dom=en&sof={{ s.so|urlencode }}">{{ s.dom }}</a></td>
+<td class="num"><a href="/equipos?parq=1&dom=fuera&sof={{ s.so|urlencode }}">{{ s.fuera }}</a></td>
+<td class="num">{{ s.srv or '' }}</td><td class="num">{{ s.est or '' }}</td><td class="num">{{ s.vms or '' }}</td></tr>{% endfor %}
+<tr><td><b>Total</b></td><td class="num"><b>{{ k.parque }}</b></td><td class="num"><b>{{ k.en_dominio }}</b></td><td class="num"><b>{{ k.fuera }}</b></td><td></td><td></td><td></td></tr>
+</table></div>
+<div class="tarjeta"><h2>Fuera de dominio, según lo que informa cada equipo</h2><p class="nota">Dominio que reporta SentinelOne o Patch Manager para los equipos que no son de {{ k.propios }}.</p>
+<table><tr><th>Dominio informado</th><th class="num">Equipos</th></tr>
+{% for d in fuera_por %}<tr><td>{{ d.dominio }}</td><td class="num"><a href="/equipos?parq=1&dom={{ d.dominio|urlencode }}">{{ d.n }}</a></td></tr>
+{% else %}<tr><td colspan="2" class="vacio">Todo el parque está en dominio.</td></tr>{% endfor %}</table></div>
+</div>
+<div class="tarjeta" style="margin-top:16px"><h2>Licencias a cubrir: SentinelOne y Patch Manager</h2>
+<p class="nota">Todo equipo del parque debe tener EDR y sistema de parcheo. <b>A cubrir</b>: equipos del parque. <b>Hoy</b>: los que ya tienen el agente. <b>Faltan</b>: licencias a adquirir. <b>Recuperables</b>: agentes instalados en equipos fuera del parque (inactivos).</p>
+<table><tr><th>Herramienta</th><th>Alcance</th><th class="num">A cubrir</th><th class="num">Hoy</th><th class="num">Faltan</th><th class="num">Recuperables</th></tr>
+{% for l in lic if l.contemplado %}{{ fila(l) }}{% endfor %}
+<tr><td colspan="6" style="padding-top:16px;color:var(--tx2);font-size:12px;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--borde)">Linux · hoy no contemplado en la licencia, a cubrir</td></tr>
+{% for l in lic if not l.contemplado %}{{ fila(l) }}{% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

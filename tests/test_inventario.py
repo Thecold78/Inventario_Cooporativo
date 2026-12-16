@@ -11,6 +11,8 @@ import tempfile
 T = pathlib.Path(tempfile.mkdtemp())
 os.environ["INVENTARIO_RAW"] = str(T / "raw")
 os.environ["INVENTARIO_DB"] = str(T / "DATABASE" / "inventario.db")
+os.environ["INVENTARIO_CONFIG"] = str(T / "config.json")
+(T / "config.json").write_text('{"dominios_propios": ["DEMO"], "dias_parque_activo": 90}', encoding="utf-8")
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "APP"))
 sys.path.insert(0, str(RAIZ / "tests"))
@@ -56,14 +58,14 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 260, "260 equipos consolidados")
+check(q("SELECT COUNT(*) FROM equipos") == 270, "270 equipos consolidados")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
 check(q("SELECT en_veeam FROM equipos WHERE clave='SRVDEMO07'") == 1, "Veeam se une por nombre de VM (VM sin DNS)")
 check(q("SELECT COUNT(*) FROM equipos WHERE duplicado=1") == 4, "4 duplicados")
 check(q("SELECT dup_detalle FROM equipos WHERE clave='DEMO00009X-OLD'").startswith("Misma serie"), "duplicado por serie")
-check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 5, "5 fuera de inventario")
+check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 15, "15 fuera de inventario (incluye 10 de otro dominio)")
 check(q("SELECT categoria FROM equipos WHERE clave='SWCORE01'") == "Sin clasificar", "switch sin clasificar")
 check(q("SELECT categoria FROM equipos WHERE clave='FISDEMO1'") == "Servidor", "servidor físico")
 check(q("SELECT backup FROM equipos WHERE clave='FISDEMO1'") == "No evaluado", "backup no se evalúa en físicos")
@@ -105,9 +107,29 @@ try:
 except ImportError:
     print("(jinja2 no instalado: se omite la prueba de plantillas)")
 
+# 4a) parque y licencias
+check(q("SELECT dominio FROM equipos WHERE clave='FISDEMO1'") == "DEMO", "dominio desde la OU de AD")
+check(q("SELECT en_dominio FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION es fuera de dominio")
+check(q("SELECT dominio FROM equipos WHERE clave='PC-INVITADO-01'") == "WORKGROUP", "workgroup")
+check(q("SELECT parque FROM equipos WHERE clave='SWCORE01'") == 0, "red fuera del parque")
+check(q("SELECT so_familia FROM equipos WHERE clave='SRVDEMO05'") == "Linux Red Hat", "familia Linux")
+check(q("SELECT so_familia FROM equipos WHERE clave='FISDEMO1'") == "Windows Server 2016", "familia Windows Server")
+k, fuera_por, por_so, lic = views.parque(con, cfg)
+check(k["en_dominio"] + k["fuera"] == k["parque"], "dominio + fuera = parque")
+check(sum(s["total"] for s in por_so) == k["parque"], "por sistema suma el parque")
+check(any(d["dominio"] == "FACTURACION" and d["n"] == 10 for d in fuera_por), "10 de FACTURACION")
+L = {l["id"]: l for l in lic}
+check(set(L) == {"s1", "patch", "s1-linux", "patch-linux"}, "sólo licencias de SentinelOne y Patch")
+check(L["s1"]["cubrir"] + L["s1-linux"]["cubrir"] == k["parque"], "todo el parque debe tener EDR")
+check(L["patch-linux"]["cubrir"] == q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Linux%'"), "Linux aparte")
+check(L["s1"]["faltan"] == L["s1"]["cubrir"] - L["s1"]["hoy"], "faltan = a cubrir - hoy")
+tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
+check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
+check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "filtro por dominio informado")
+
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 260, "combinaciones suman el total")
+check(sum(c["n"] for c in a["combinaciones"]) == 270, "combinaciones suman el total")
 check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")
@@ -115,16 +137,18 @@ txt = "\n".join(cruce.resumen_texto(con))
 check("DEMO0" not in txt and "SRVDEMO" not in txt, "el resumen no muestra nombres de equipos")
 try:
     env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
+    env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic)
     ok += 1
 except NameError:
     pass
 
 # 5) archivo vacío no borra lo anterior
+n_nagios = con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0]
 con.close()
 (T / "raw" / "nagios - copia.csv").write_text("sitealias,host_state,host\n", encoding="utf-8")
 importar.importar()
 con = db.conectar()
-check(con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0] == 69, "archivo vacío conserva datos")
+check(con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0] == n_nagios, "archivo vacío conserva datos")
 check(db.BAK_PATH.exists(), "se genera copia .bak")
 con.close()
 

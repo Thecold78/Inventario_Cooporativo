@@ -92,9 +92,9 @@ def generar(raw):
     # SentinelOne
     enc = cab("SentinelOne")
     filas = []
-    def s1row(nombre, so, ip, tipo, serie, dias):
+    def s1row(nombre, so, ip, tipo, serie, dias, dominio="DEMO"):
         return {"Endpoint Name": nombre, "Site": "Default site", "Group": "Server_Gr" if tipo == "server" else "Pc_Gr",
-                "Domain": "DEMO", "Serial Number": serie, "Last Active": f_en(hace(dias)), "Device Type": tipo,
+                "Domain": dominio, "Serial Number": serie, "Last Active": f_en(hace(dias)), "Device Type": tipo,
                 "Model Name": "VMware, Inc. - VMware7,1" if serie.startswith("VMware") else "Equipo de prueba",
                 "OS": "Windows", "OS Version": so, "Last Reported IP": ip, "Agent Version": "25.2.6.442",
                 "Management Connectivity": "Online", "Network Status": "Connected", "Update Status": "Up to date",
@@ -108,7 +108,9 @@ def generar(raw):
             filas.append(s1row(p["n"], p["so"], p["ip"], random.choice(["laptop", "desktop"]), p["serie"], random.randint(0, 45)))
     filas.append(s1row(pcs[3]["n"], pcs[3]["so"], pcs[3]["ip"], "desktop", pcs[3]["serie"], 60))      # duplicado
     filas.append(s1row("DEMO00009X-OLD", pcs[8]["so"], pcs[8]["ip"], "desktop", pcs[8]["serie"], 90))   # misma serie, otro nombre
-    filas.append(s1row("PC-INVITADO-01", "Windows 11 Pro", "10.10.9.9", "laptop", "INV0001", 2))        # fuera de inventario
+    filas.append(s1row("PC-INVITADO-01", "Windows 11 Pro", "10.10.9.9", "laptop", "INV0001", 2, "WORKGROUP"))  # fuera de inventario
+    for i in range(1, 11):   # equipos de otro dominio (fuera de dominio)
+        filas.append(s1row(f"FACDEMO{i:02d}", "Windows 10 Pro", f"10.20.0.{i}", "desktop", f"FAC{i:04d}", 1, "FACTURACION"))
     escribir("SentinelOne - copia.csv", enc, filas)
 
     # Patch Manager
@@ -121,6 +123,10 @@ def generar(raw):
                           "Hora del último contacto": f_es(hace(random.randint(0, 40))), "Versión del agente": "11.4",
                           "Oficina remota": "Oficina_Demo", "Dirección IP": s["ip"]})
     filas.append(dict(filas[5]))  # duplicado
+    for i in range(1, 6):   # otro dominio, sólo 5 de 10 con parches
+        filas.append({"Nombre del equipo": f"FACDEMO{i:02d}", "Nombre del dominio": "FACTURACION", "Sistema operativo": "Windows 10 Pro",
+                      "Estado del agente": "Instalado satisfactoriamente", "Hora del último contacto": f_es(hace(1)),
+                      "Oficina remota": "Oficina_Fact", "Dirección IP": f"10.20.0.{i}"})
     escribir("PatchManager - copia.csv", enc, filas)
 
     # Nagios (sólo servidores + equipos de red)

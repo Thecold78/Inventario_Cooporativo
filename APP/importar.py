@@ -238,7 +238,7 @@ def p_ad(filas, cfg):
                        estado="Habilitado" if hab else "Deshabilitado",
                        detalle={"Descripción": limpio(campo(f, "Description")),
                                 "Versión SO": limpio(campo(f, "OperatingSystemVersion")),
-                                "OU": " / ".join(reversed(partes))}))
+                                "OU": " / ".join(reversed(partes)), "DN": ou or None}))
     return out
 
 
@@ -408,6 +408,39 @@ def resolver_claves(con):
         con.execute("UPDATE registros SET clave=? WHERE id=?", (clave, r["id"]))
 
 
+def so_familia(so):
+    """Agrupa el sistema operativo para el conteo de licencias."""
+    if not so:
+        return "Sin dato"
+    s = so.lower()
+    m = re.search(r"windows\s*server\s*(\d{4})(\s*r2)?", s)
+    if m:
+        return f"Windows Server {m.group(1)}{' R2' if m.group(2) else ''}"
+    if "windows" in s and "server" in s:
+        return "Windows Server (otro)"
+    m = re.search(r"windows\s*(xp|vista|7|8\.1|8|10|11)\b", s)
+    if m:
+        return f"Windows {m.group(1)}"
+    if "windows" in s:
+        return "Windows (otro)"
+    for clave, nombre in (("red hat", "Linux Red Hat"), ("rhel", "Linux Red Hat"), ("centos", "Linux CentOS"),
+                          ("ubuntu", "Linux Ubuntu"), ("debian", "Linux Debian"), ("suse", "Linux SUSE"),
+                          ("oracle", "Linux Oracle"), ("rocky", "Linux Rocky"), ("alma", "Linux Alma")):
+        if clave in s:
+            return nombre
+    if "linux" in s:
+        return "Linux (otro)"
+    if "mac" in s or "os x" in s:
+        return "macOS"
+    if "esxi" in s or "vmware" in s:
+        return "VMware ESXi"
+    return "Otro"
+
+
+def reciente(iso_txt, dias):
+    return bool(iso_txt) and not antiguo(iso_txt, dias)
+
+
 def antiguo(iso_txt, dias):
     if not iso_txt:
         return False
@@ -418,6 +451,8 @@ def reconstruir_equipos(con, cfg):
     dias = cfg["dias_sin_contacto"]
     dias_ad = cfg["dias_ad_inactivo"]
     esperados = cfg["controles_esperados"]
+    propios = [d.upper() for d in cfg.get("dominios_propios", ["VITAL"])]
+    dias_parque = cfg.get("dias_parque_activo", 90)
     con.execute("DELETE FROM equipos")
     por_clave = {}
     for r in con.execute("SELECT * FROM registros ORDER BY fuente"):
@@ -515,15 +550,37 @@ def reconstruir_equipos(con, cfg):
                 if otros:
                     dups.append("Misma serie que " + ", ".join(sorted(otros)))
         ultimo = max((r["ultimo_contacto"] for r in regs if r["ultimo_contacto"]), default=None)
+
+        # Dominio: AD (DC= de la OU) y si no, lo que informan SentinelOne o Patch Manager
+        dominio = None
+        for r in f.get("ad", []):
+            dn = (json.loads(r["detalle"]).get("DN") or "")
+            m = re.search(r"DC=([^,]+)", dn, re.I)
+            if m:
+                dominio = m.group(1).upper()
+                break
+        if not dominio and "ad" in f:
+            dominio = propios[0] if propios else "AD"
+        if not dominio:
+            dominio = next((json.loads(r["detalle"]).get("Dominio") for fu in ("s1", "patch") for r in f.get(fu, [])
+                            if json.loads(r["detalle"]).get("Dominio")), None)
+            dominio = dominio.upper() if dominio else None
+        en_dominio = int(bool(dominio) and dominio in propios)
+        activo = int(vm_estado == "Encendida" or any(reciente(ult(fu), dias_parque) for fu in ("ad", "s1", "patch")))
+        solo_red = set(f) == {"nagios"}
+        parque = int(activo and not solo_red)
+        familia = "Red / sin sistema" if solo_red and not so else so_familia(so)
         con.execute("""INSERT INTO equipos (clave, nombre, categoria, virtual, so, ip, en_ad, en_vcenter, en_s1, en_patch, en_nagios, en_veeam,
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
-                       fuera_inventario, cant_fuentes, vm_estado) VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?)""", (
+                       fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
             int(bool(dups)), "; ".join(dict.fromkeys(dups)) or None,
             ", ".join(faltan) or None, "; ".join(problemas) or None,
-            int("ad" not in f and "vcenter" not in f), len(f), vm_estado))
+            int("ad" not in f and "vcenter" not in f), len(f), vm_estado,
+            dominio, en_dominio, activo, parque, familia))
 
 
 # --------------------------------------------------------------------------

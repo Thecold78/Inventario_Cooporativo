@@ -57,31 +57,34 @@ def resumen(request: Request):
 
 
 @app.get("/equipos", response_class=HTMLResponse)
-def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = ""):
+def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = "",
+            dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta)
+        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que)
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
-            f={"q": q, "cat": cat, "h": h, "falta": falta}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", ["Backup"]),
+            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", ["Backup"]),
             hall=views.hallazgos_def(cfg), qs=request.url.query))
     finally:
         con.close()
 
 
 @app.get("/equipos.csv")
-def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = ""):
+def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
+                dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000)
+        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000, dom=dom, parq=parq, sof=sof, lic=lic, que=que)
     finally:
         con.close()
     buf = io.StringIO()
     cols = ["clave", "nombre", "categoria", "virtual", "so", "ip", "en_ad", "en_vcenter", "en_s1", "en_patch",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
-            "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario"]
+            "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
+            "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
@@ -111,6 +114,17 @@ def hallazgos(request: Request):
     try:
         return render(request, "hallazgos.html", ctx(
             request, con, pagina="hallazgos", hall=views.hallazgos(con, cfg)))
+    finally:
+        con.close()
+
+
+@app.get("/parque", response_class=HTMLResponse)
+def ver_parque(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        k, fuera_por, por_so, lic = views.parque(con, cfg)
+        return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic))
     finally:
         con.close()
 

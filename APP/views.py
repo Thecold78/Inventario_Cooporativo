@@ -149,7 +149,58 @@ def fmt(iso_txt):
         return iso_txt
 
 
-def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000):
+LINUX = "COALESCE(so_familia,'') LIKE 'Linux%'"
+LICENCIAS = [
+    # id, herramienta, qué cuenta, universo a cubrir, cubierto hoy, contemplado en la licencia actual
+    ("s1", "SentinelOne", "Todo el parque salvo Linux",
+     "parque=1 AND NOT " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", True),
+    ("patch", "Patch Manager", "Todo el parque salvo Linux",
+     "parque=1 AND NOT " + LINUX, "en_patch=1", True),
+    ("s1-linux", "SentinelOne", "Linux (hoy no contemplado)",
+     "parque=1 AND " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", False),
+    ("patch-linux", "Patch Manager", "Linux (hoy no contemplado)",
+     "parque=1 AND " + LINUX, "en_patch=1", False),
+]
+
+
+def filtro_lic(lid, que):
+    """que: cubrir | hoy | faltan | fuera (licencias en uso fuera del parque)."""
+    for i, _, _, univ, cub, _ in LICENCIAS:
+        if i == lid:
+            return {"cubrir": univ, "hoy": f"({univ}) AND {cub}", "faltan": f"({univ}) AND NOT ({cub})",
+                    "fuera": f"parque=0 AND {cub}"}[que]
+    return None
+
+
+def parque(con, cfg):
+    q = lambda sql, *a: con.execute(sql, a).fetchone()[0]  # noqa
+    k = {
+        "parque": q("SELECT COUNT(*) FROM equipos WHERE parque=1"),
+        "en_dominio": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=1"),
+        "fuera": q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND en_dominio=0"),
+        "inactivos": q("SELECT COUNT(*) FROM equipos WHERE parque=0 AND activo=0 AND cant_fuentes>0 AND NOT (cant_fuentes=1 AND en_nagios=1)"),
+        "red": q("SELECT COUNT(*) FROM equipos WHERE cant_fuentes=1 AND en_nagios=1"),
+        "dias": cfg.get("dias_parque_activo", 90),
+        "propios": ", ".join(cfg.get("dominios_propios", [])),
+    }
+    k["pct_dom"] = round(100 * k["en_dominio"] / k["parque"]) if k["parque"] else 0
+    fuera_por = [dict(r) for r in con.execute(
+        "SELECT COALESCE(dominio,'Sin dominio') AS dominio, COUNT(*) AS n FROM equipos WHERE parque=1 AND en_dominio=0 GROUP BY 1 ORDER BY 2 DESC")]
+    por_so = [dict(r) for r in con.execute("""
+        SELECT so_familia AS so, COUNT(*) AS total, SUM(en_dominio) AS dom, COUNT(*) - SUM(en_dominio) AS fuera,
+               SUM(categoria='Servidor') AS srv, SUM(categoria='Estación') AS est, SUM(en_vcenter) AS vms
+        FROM equipos WHERE parque=1 GROUP BY so_familia ORDER BY total DESC""")]
+    lic = []
+    for lid, herr, cuenta, univ, cub, contemplado in LICENCIAS:
+        a = q(f"SELECT COUNT(*) FROM equipos WHERE {univ}")
+        h = q(f"SELECT COUNT(*) FROM equipos WHERE ({univ}) AND {cub}")
+        fu = q(f"SELECT COUNT(*) FROM equipos WHERE parque=0 AND {cub}") if contemplado else None
+        lic.append({"id": lid, "herr": herr, "cuenta": cuenta, "cubrir": a, "hoy": h, "faltan": a - h,
+                    "fuera": fu, "contemplado": contemplado})
+    return k, fuera_por, por_so, lic
+
+
+def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que=""):
     where, args = ["1=1"], []
     if q:
         where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ?)")
@@ -165,6 +216,25 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000):
                 titulo_h = titulo
     if falta in ("ad", "vcenter", "s1", "patch", "nagios", "veeam"):
         where.append(f"en_{falta}=0")
+    if parq in ("1", "0"):
+        where.append(f"parque={int(parq)}")
+    if dom == "en":
+        where.append("en_dominio=1")
+    elif dom == "fuera":
+        where.append("en_dominio=0")
+    elif dom:
+        where.append("COALESCE(dominio,'Sin dominio')=?")
+        args.append(dom)
+    if sof:
+        where.append("so_familia=?")
+        args.append(sof)
+    if lic and que:
+        w = filtro_lic(lic, que)
+        if w:
+            where.append(f"({w})")
+            nombres = {"cubrir": "a cubrir", "hoy": "cubiertos hoy", "faltan": "sin licencia", "fuera": "en uso fuera del parque"}
+            d = {i: f"{n} · {c}" for i, n, c, *_ in LICENCIAS}
+            titulo_h = f"{d[lic]}: {nombres[que]}"
     sql = " AND ".join(where)
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
     filas = [dict(r) for r in con.execute(

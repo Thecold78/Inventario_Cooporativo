@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.3.0 (15/12/2026)
+## Versión actual: 0.4.0 (15/12/2026)
+- 0.4.0: pantalla **Parque y licencias**. Parque activo = actividad en los últimos 90 días (AD, SentinelOne o Patch Manager) o VM encendida; los equipos que sólo están en Nagios (red) no cuentan. En dominio = VITAL; cualquier otro (FACTURACION, WORKGROUP, sin dato) = fuera de dominio. Conteo por sistema operativo. Licencias: sólo SentinelOne y Patch Manager, todo el parque debe tenerlas; Linux se muestra aparte como "hoy no contemplado, a cubrir". Columna "Recuperables": agentes en equipos fuera del parque.
 - 0.3.0: pantalla **Cruce** (combinaciones de aplicaciones, equipos en una sola aplicación por dominio/DNS/OU, coincidencias por IP y por nombre parecido). `diagnostico.bat` agrega un resumen del cruce **sin nombres de equipos**, para compartir.
 - 0.2.0: estado de las VMs (apagada/suspendida: sólo se exige backup), versionado en GitHub con `inventario.ps1`.
 
@@ -23,6 +24,7 @@ App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\I
 - Exigido (`config.json`): Servidor → EDR, Parches, Alerta, Backup (backup sólo en VMs); Estación → EDR, Parches.
 - VM apagada o suspendida: sólo se le exige backup (`controles_vm_apagada`).
 - Agente sin contacto > 30 días; cuenta de AD inactiva > 90 días.
+- Dominio: AD toma el DC= de la OU; si el equipo no está en AD, el dominio que informa SentinelOne o Patch Manager. `dominios_propios` y `dias_parque_activo` en config.json.
 - Duplicado: más de un registro en la misma aplicación, o la misma serie física con dos nombres.
 - Fuera de inventario: no está en AD ni en vCenter.
 

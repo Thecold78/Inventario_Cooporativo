@@ -9,5 +9,7 @@
   },
   "backup_solo_virtuales": true,
   "controles_vm_apagada": ["Backup"],
+  "dominios_propios": ["VITAL"],
+  "dias_parque_activo": 90,
   "excluir_plantillas_vcenter": true
 }

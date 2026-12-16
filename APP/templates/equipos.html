@@ -17,10 +17,23 @@
     <option value="">No está en… (cualquiera)</option>
     {% for k, v in fuentes.items() %}<option value="{{ k }}" {{ 'selected' if f.falta==k }}>No está en {{ v[0] }}</option>{% endfor %}
   </select>
+  <select name="parq" onchange="this.form.submit()">
+    <option value="">Parque: todos</option>
+    <option value="1" {{ 'selected' if f.parq=='1' }}>En el parque (activos)</option>
+    <option value="0" {{ 'selected' if f.parq=='0' }}>Fuera del parque</option>
+  </select>
+  <select name="dom" onchange="this.form.submit()">
+    <option value="">Dominio: todos</option>
+    <option value="en" {{ 'selected' if f.dom=='en' }}>En dominio</option>
+    <option value="fuera" {{ 'selected' if f.dom=='fuera' }}>Fuera de dominio</option>
+    {% if f.dom not in ('', 'en', 'fuera') %}<option selected value="{{ f.dom }}">{{ f.dom }}</option>{% endif %}
+  </select>
+  {% if f.sof %}<input type="hidden" name="sof" value="{{ f.sof }}"><span class="filtro-activo">Sistema: <b>{{ f.sof }}</b></span>{% endif %}
+  {% if f.lic %}<input type="hidden" name="lic" value="{{ f.lic }}"><input type="hidden" name="que" value="{{ f.que }}">{% endif %}
   <button class="btn">Filtrar</button>
-  {% if f.q or f.cat or f.h or f.falta %}<a href="/equipos">Limpiar</a>{% endif %}
+  {% if f.q or f.cat or f.h or f.falta or f.dom or f.parq or f.sof or f.lic %}<a href="/equipos">Limpiar</a>{% endif %}
 </form>
-{% if titulo_h %}<p><span class="filtro-activo">Hallazgo: <b>{{ titulo_h }}</b> <a href="/equipos?cat={{ f.cat }}">✕</a></span></p>{% endif %}
+{% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?cat={{ f.cat }}">✕</a></span></p>{% endif %}
 {% macro celda(presente, estado, app, esperado=True) -%}
   {%- set c = clase(estado) if presente or estado not in ('Falta', None) else 'falta' -%}
   {%- if c == 'falta' and not esperado %}{% set c = 'na' %}{% set estado = 'No está (no se exige para esta categoría)' %}{% endif -%}
@@ -32,7 +45,7 @@
 <tr>
   <td><a href="/equipo/{{ e.clave|urlencode }}"><b>{{ e.clave }}</b></a>{% if e.duplicado %} <span class="tag dup" data-tip="{{ e.dup_detalle }}">duplicado</span>{% endif %}<br><small style="color:var(--tx3)">{{ e.ip or '' }}</small></td>
   <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Sólo se le exige backup.">⏻ {{ e.vm_estado|lower }}</span>{% endif %}</td>
-  <td style="max-width:240px">{{ e.so or '—' }}</td>
+  <td style="max-width:240px">{{ e.so or '—' }}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
   {{ celda(e.en_ad, e.ad_estado, 'Active Directory') }}
   {{ celda(e.en_vcenter, ('OK' if e.vm_estado == 'Encendida' else (e.vm_estado or 'OK')) if e.en_vcenter else 'No evaluado', 'vCenter') }}
   {{ celda(e.en_s1, e.edr, 'SentinelOne', 'EDR' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}

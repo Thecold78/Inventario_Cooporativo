@@ -4,14 +4,14 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
 DB_PATH = Path(os.environ.get("INVENTARIO_DB", BASE / "DATABASE" / "inventario.db"))
 DB_DIR = DB_PATH.parent
 BAK_PATH = DB_PATH.with_suffix(".bak")
-CONFIG_PATH = BASE / "config.json"
+CONFIG_PATH = Path(os.environ.get("INVENTARIO_CONFIG", BASE / "config.json"))
 
 CONFIG_DEFECTO = {
     "puerto": 8001,
@@ -24,6 +24,8 @@ CONFIG_DEFECTO = {
     },
     "backup_solo_virtuales": True,
     "controles_vm_apagada": ["Backup"],
+    "dominios_propios": ["VITAL"],
+    "dias_parque_activo": 90,
     "excluir_plantillas_vcenter": True,
 }
 
@@ -75,7 +77,12 @@ CREATE TABLE IF NOT EXISTS equipos (
     problemas TEXT,               -- controles presentes pero con problema
     fuera_inventario INTEGER,
     cant_fuentes INTEGER,
-    vm_estado TEXT                -- Encendida / Apagada / Suspendida (vCenter)
+    vm_estado TEXT,               -- Encendida / Apagada / Suspendida (vCenter)
+    dominio TEXT,                 -- dominio informado (AD / SentinelOne / Patch Manager)
+    en_dominio INTEGER,           -- 1 si el dominio está en dominios_propios
+    activo INTEGER,               -- actividad dentro de dias_parque_activo o VM encendida
+    parque INTEGER,               -- cuenta para el parque (activo y no es sólo un equipo de red)
+    so_familia TEXT
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -88,6 +95,10 @@ CREATE TABLE IF NOT EXISTS importaciones (
     avisos TEXT
 );
 """
+
+
+NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "INTEGER"),
+                   ("activo", "INTEGER"), ("parque", "INTEGER"), ("so_familia", "TEXT")]
 
 
 def cargar_config() -> dict:
@@ -106,6 +117,7 @@ def conectar() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.executescript(ESQUEMA)
     cols = {r[1] for r in con.execute("PRAGMA table_info(equipos)")}
-    if "vm_estado" not in cols:   # base creada con una versión anterior
-        con.execute("ALTER TABLE equipos ADD COLUMN vm_estado TEXT")
+    for col, tipo in NUEVAS_COLUMNAS:   # base creada con una versión anterior
+        if col not in cols:
+            con.execute(f"ALTER TABLE equipos ADD COLUMN {col} {tipo}")
     return con
