@@ -291,6 +291,26 @@ def p_vcenter(filas, cfg):
                                 "Heartbeat": limpio(campo(f, "Heartbeat")),
                                 "Creada": limpio(campo(f, "Creation date")),
                                 "Último encendido": iso(fecha(campo(f, "PowerOn")))}))
+    # Copias de VM (_Old, _replica, _restore, plantillas...) que comparten el nombre de equipo con otra VM:
+    # cada VM queda como un equipo propio. La "principal" conserva el nombre de equipo; el resto toma
+    # el nombre de su VM y queda marcada como copia.
+    grupos = {}
+    for r in out:
+        grupos.setdefault(r["clave_origen"], []).append(r)
+    for clave, rs in grupos.items():
+        if len(rs) < 2:
+            continue
+        def puntaje(r):
+            vm = clave_equipo(r["detalle"]["VM"]) or ""
+            return (vm == clave, r["estado"] == "Encendida", -len(vm))
+        rs.sort(key=puntaje, reverse=True)
+        principal = rs[0]
+        for r in rs[1:]:
+            nueva = clave_equipo(r["detalle"]["VM"]) or clave
+            r["clave_origen"] = nueva if nueva != clave else f"{clave}#{r['detalle']['VM']}"
+            r["detalle"]["Copia de"] = clave
+            r["detalle"]["Nombre de equipo (DNS)"] = r["detalle"].get("DNS")
+    out.sort(key=lambda r: "Copia de" in r["detalle"])   # las principales primero (UUID y alias)
     return out
 
 
@@ -449,7 +469,7 @@ ESTACION = re.compile(r"windows\s*(xp|7|8|10|11)\b|mac\s?os|os x", re.I)
 
 def resolver_claves(con):
     uuid_a_clave, alias = {}, {}
-    for r in con.execute("SELECT clave_origen, uuid, detalle FROM registros WHERE fuente='vcenter'"):
+    for r in con.execute("SELECT clave_origen, uuid, detalle FROM registros WHERE fuente='vcenter' ORDER BY id"):
         if r["uuid"]:
             uuid_a_clave.setdefault(r["uuid"], r["clave_origen"])
         vm = clave_equipo(json.loads(r["detalle"] or "{}").get("VM"))
@@ -648,6 +668,10 @@ def reconstruir_equipos(con, cfg):
             ad_estado = "Activo"
 
         dups = [f"{db.FUENTES[fu][0]} ×{len(rs)}" for fu, rs in f.items() if len(rs) > 1]
+        copia_de = next((json.loads(r["detalle"]).get("Copia de") for r in f.get("vcenter", [])
+                         if json.loads(r["detalle"]).get("Copia de")), None)
+        if copia_de:
+            dups.append(f"vCenter: copia de la VM {copia_de} (comparte el nombre de equipo)")
         obsoleto = clave in reinstalados
         vigente, dias_sc = reinstalados.get(clave, (None, None))
         if obsoleto:

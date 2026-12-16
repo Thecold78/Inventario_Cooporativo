@@ -76,6 +76,10 @@ def generar(raw):
                       "OS according to the VMware Tools": s["so"], "SMBIOS UUID": fmt_uuid(s["uuid"]), "Annotation": "Servidor de prueba",
                       "Job BKP": "JOB_DEMO" if random.random() > .2 else ""})
     filas.append({"VM": "PLANTILLA_W2022", "Template": "True", "SRM Placeholder": "False", "Powerstate": "poweredOff"})
+    filas.append({"VM": "srvdemo02_Old", "Powerstate": "poweredOff", "PowerOn": "2026/01/10 10:00:00", "Template": "False", "SRM Placeholder": "False",
+                  "DNS Name": "srvdemo02.demo.local", "Cluster": "CLUSTER_DEMO",
+                  "OS according to the VMware Tools": "Windows Server 2019 Standard",
+                  "SMBIOS UUID": "4211aaaa-bbbb-cccc-dddd-eeeeffff0002"})
     filas.append({"VM": "VCSADEMO", "Powerstate": "poweredOn", "Template": "False", "SRM Placeholder": "False",   # appliance
                   "DNS Name": "vcsademo.demo.local", "Primary IP Address": "192.168.50.200", "Cluster": "CLUSTER_DEMO",
                   "OS according to the VMware Tools": "VMware Photon OS (64-bit)",
