@@ -45,6 +45,26 @@ check(str(importar.fecha("oct. 13, 2026 07:41 p. m.")) == "2026-10-13 19:41:00",
 check(str(importar.fecha("Dec 15, 2026 04:44:56 PM")) == "2026-12-15 16:44:56", "fecha SentinelOne")
 check(str(importar.fecha("5/12/2026 16:10")) == "2026-12-05 16:10:00", "fecha AD d/m/aaaa")
 
+# 1b) Patch Manager: reporte de estado de parches (otro formato), incluso con encabezado mal codificado
+import io  # noqa: E402
+enc_nuevo = ["Nombre del equipo", "Usuarios conectados", "Sistema operativo", "Dominio", "Parches que faltan",
+             "Parches fallidos", "Parches instalados", "Paquete de servicio", "Comentarios", "Hora del último contacto"]
+fila = ["PCPRUEBA-U", "usuario", "Windows 11 Pro", "DEMO", "47", "5", "8", "Windows 11", "Error de implementación", "dic. 15, 2026 10:12 p. m."]
+import csv as _csv  # noqa: E402
+_b = io.StringIO()
+_csv.writer(_b).writerows([enc_nuevo, fila])
+for nombre, data in (("ok.csv", _b.getvalue().encode("utf-8")),
+                     ("moji.csv", _b.getvalue().encode("utf-8").decode("cp1252").encode("utf-8"))):
+    tmp = T / nombre
+    tmp.write_bytes(data)
+    fu, filas_p, _ = importar.detectar(tmp)
+    check(fu == "patch", f"reconoce el reporte de parches ({nombre})")
+    r = importar.p_patch(filas_p, db.cargar_config())[0]
+    check(r["clave_origen"] == "PCPRUEBA-U" and r["ultimo_contacto"] == "2026-12-15 22:12", f"lee nombre y fecha ({nombre})")
+    check(r["detalle"]["Parches que faltan"] == "47" and r["detalle"]["Dominio"] == "DEMO", f"lee parches y dominio ({nombre})")
+    check(r["estado"] == "Instalado", "sin columna de estado: agente instalado")
+    tmp.unlink()
+
 # 2) importación completa
 datos_prueba.generar(T / "raw")
 (T / "raw" / "LEEME.txt").write_text("texto", encoding="utf-8")

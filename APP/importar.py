@@ -133,6 +133,11 @@ def leer_texto(path: Path):
             txt = datos.decode("utf-8-sig")
         except UnicodeDecodeError:
             txt = datos.decode("cp1252", errors="replace")
+    if "Ã" in txt or "Â" in txt:
+        try:
+            txt = txt.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
     lineas = [l for l in txt.splitlines() if l.strip()][:20]
     candidatos = [",", ";", "\t", "|"]
     sep = max(candidatos, key=lambda c: sum(l.count(c) for l in lineas[:5]) if lineas else 0)
@@ -192,6 +197,8 @@ FIRMAS = [
     ("s1",      {"endpoint name", "agent uuid"}),
     ("vcenter", {"vm", "powerstate", "dns name"}),
     ("patch",   {"nombre del equipo", "estado del agente"}),
+    ("patch",   {"nombre del equipo", "parches que faltan"}),        # reporte de estado de parches
+    ("patch",   {"nombre del equipo", "hora del último contacto"}),
     ("nagios",  {"host", "host_state"}),
     ("ad",      {"name", "operatingsystem", "enabled"}),
 ]
@@ -296,16 +303,24 @@ def p_s1(filas, cfg):
 
 
 def p_patch(filas, cfg):
+    """Acepta el listado de agentes (Estado del agente) y el reporte de estado de parches
+    (Parches que faltan / fallidos / instalados). Si el equipo figura en el reporte de parches,
+    tiene el agente instalado."""
     out = []
     for f in filas:
+        estado = limpio(campo(f, "Estado del agente")) or "Instalado"
         out.append(reg("patch", campo(f, "Nombre del equipo"),
                        ip=limpio(campo(f, "Dirección IP", "Direccion IP")),
                        so=limpio(campo(f, "Sistema operativo")),
                        grupo=limpio(campo(f, "Oficina remota")),
                        ultimo_contacto=iso(fecha(campo(f, "Hora del último contacto", "Hora del ultimo contacto"))),
-                       estado=limpio(campo(f, "Estado del agente")),
-                       detalle={"Dominio": limpio(campo(f, "Nombre del dominio")),
+                       estado=estado,
+                       detalle={"Dominio": limpio(campo(f, "Nombre del dominio", "Dominio")),
                                 "Versión agente": limpio(campo(f, "Versión del agente", "Version del agente")),
+                                "Parches que faltan": limpio(campo(f, "Parches que faltan")),
+                                "Parches fallidos": limpio(campo(f, "Parches fallidos")),
+                                "Parches instalados": limpio(campo(f, "Parches instalados")),
+                                "Paquete de servicio": limpio(campo(f, "Paquete de servicio")),
                                 "Comentarios": limpio(campo(f, "Comentarios")),
                                 "Usuarios conectados": limpio(campo(f, "Usuarios conectados"))}))
     return out
