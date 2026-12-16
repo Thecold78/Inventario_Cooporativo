@@ -11,18 +11,23 @@
 <a class="btn sec" href="/equipos.csv?parq=1">Exportar parque (CSV)</a></div>
 {% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
 {% include "_licencias.html" %}
-<div class="tarjeta" id="contratadas" style="margin-bottom:16px"><h2>Licencias contratadas</h2>
-<p class="nota">Lo contratado contra lo que está en uso y lo que necesita el parque (Windows; Linux aparte, hoy no contemplado). Si se agotan, los equipos nuevos quedan sin cobertura. Se carga a mano y se guarda sólo en esta PC.</p>
-<table><tr><th>Herramienta</th><th>Tipo</th><th class="num">Contratadas</th><th class="num">En uso<span class="info" data-tip="Lo que muestra la consola si lo cargaste; si no, los agentes que trae la bajada.">i</span></th><th>Ocupación</th><th class="num">Disponibles</th><th class="num">Necesita el parque</th><th class="num">Recuperables<span class="info" data-tip="Agentes instalados en equipos fuera del parque (inactivos, reinstalados, bajas): liberarlos devuelve licencias.">i</span></th><th>Estado</th></tr>
+<div class="tarjeta" id="contratadas" style="margin-bottom:16px"><h2>Licencias: instaladas vs contratadas</h2>
+<p class="nota"><b>Agentes instalados</b> es lo que consume licencia, reporte o no. Aparte se muestra cuántos reportaron en los últimos {{ contr[0].dias if contr else 30 }} días. Si los instalados superan lo contratado, nos pasamos. Lo contratado se carga a mano y se guarda sólo en esta PC.</p>
+<table><tr><th>Herramienta</th><th>Tipo</th><th class="num">Contratadas</th>
+<th class="num">Agentes instalados<span class="info" data-tip="Agentes en la bajada (sin los desinstalados). Incluye repetidos e inactivos: todos ocupan licencia en la consola.">i</span></th>
+<th class="num">Reportan</th><th class="num">No reportan</th><th>Ocupación</th>
+<th class="num">Diferencia<span class="info" data-tip="Contratadas − en uso (la consola si la cargaste; si no, los agentes de la bajada). Negativo = nos pasamos.">i</span></th>
+<th class="num">Necesita el parque</th><th>Estado</th></tr>
 {% for f in contr %}<tr>
 <td><b>{{ f.herr }}</b></td><td>{{ f.tipo }}</td>
 <td class="num">{{ f.contratadas if f.contratadas else '—' }}</td>
-<td class="num">{{ f.en_uso }}<br><small style="color:var(--tx3)">{{ 'consola' if f.consola is not none else 'según bajada' }}</small></td>
-<td style="min-width:140px">{% if f.contratadas %}<div class="ocup"><span class="{{ 's-falta' if f.ocupacion >= 100 else ('s-prob' if f.ocupacion >= 90 else 's-ok') }}" style="width:{{ [f.ocupacion,100]|min }}%"></span></div><small>{{ f.ocupacion }} %</small>{% endif %}</td>
-<td class="num">{{ f.disponibles if f.contratadas else '—' }}</td>
+<td class="num"><b>{{ f.instalados }}</b>{% if f.repetidos %}<br><small style="color:var(--tx3)">{{ f.repetidos }} repetidos</small>{% endif %}{% if f.consola is not none %}<br><small style="color:{{ 'var(--adv-tx)' if f.difiere else 'var(--tx3)' }}" data-tip="{{ 'La consola y la bajada no coinciden: revisar que la bajada esté completa. Para el control de licencias se usa la consola.' if f.difiere else 'Lo que cargaste de la consola; se usa para el control de licencias.' }}">{{ '⚠ ' if f.difiere }}consola: {{ f.consola }}</small>{% endif %}</td>
+<td class="num"><a href="/equipos?lic={{ 's1' if f.herr == 'SentinelOne' else 'patch' }}&que=hoy">{{ f.reportan }}</a></td>
+<td class="num">{% if f.no_reportan %}<a href="/equipos?h={{ 'edr-problema' if f.herr == 'SentinelOne' else 'parches-problema' }}"><span class="chip prob">{{ f.no_reportan }}</span></a>{% else %}0{% endif %}{% if f.sin_fecha %}<br><small style="color:var(--tx3)">{{ f.sin_fecha }} sin fecha</small>{% endif %}</td>
+<td style="min-width:130px">{% if f.contratadas %}<div class="ocup"><span class="{{ 's-falta' if f.ocupacion >= 100 else ('s-prob' if f.ocupacion >= 90 else 's-ok') }}" style="width:{{ [f.ocupacion,100]|min }}%"></span></div><small>{{ f.ocupacion }} %</small>{% endif %}</td>
+<td class="num">{% if f.contratadas %}<b style="color:{{ 'var(--crit-tx)' if f.diferencia < 0 else 'inherit' }}">{{ '%+d'|format(f.diferencia) }}</b>{% else %}—{% endif %}</td>
 <td class="num"><a href="/equipos?parq=1&cat={{ 'Servidor' if f.tipo == 'Servidores' else ('Estación' if f.tipo == 'Estaciones' else '') }}">{{ f.necesarias }}</a>{% if f.linux %}<br><small style="color:var(--tx3)">+{{ f.linux }} Linux</small>{% endif %}</td>
-<td class="num">{{ f.recuperables }}</td>
-<td><span class="chip {{ f.clase }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[f.clase] }} {{ f.estado }}</span></td>
+<td><span class="chip {{ f.clase }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[f.clase] }} {{ f.estado }}</span>{% if f.recuperables %}<br><small style="color:var(--tx3)">{{ f.recuperables }} recuperables</small>{% endif %}</td>
 </tr>{% endfor %}</table>
 <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--acento)">Cargar o actualizar licencias contratadas</summary>
 <form method="post" action="/licencias" style="margin-top:10px">

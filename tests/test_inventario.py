@@ -170,6 +170,7 @@ try:
     _kk = views.kpis(con)
     _kk["nec"] = views.parque(con, cfg)[0]["nec"]
     _kk["alertas"] = []
+    _kk["agentes"] = views.licencias_contratadas(con, cfg)[2]
     env.get_template("resumen.html").render(**base, pagina="resumen", k=_kk, cob=views.cobertura(con, cfg),
                                             apps=views.por_aplicacion(con), bajadas=views.bajadas(con), hall=views.hallazgos(con, cfg))
     env.get_template("equipos.html").render(**base, pagina="equipos", total=total, filas=filas, titulo_h="x",
@@ -216,21 +217,26 @@ tot, _, th = views.listar_equipos(con, cfg, lic="patch", que="faltan")
 check(tot == L["patch"]["faltan"] and "Patch Manager" in th, "filtro de licencias")
 check(views.listar_equipos(con, cfg, dom="FACTURACION", parq="1")[0] == 10, "filtro por dominio informado")
 
-# 4a2) licencias contratadas
-contr, alertas = views.licencias_contratadas(con)
-check(all(f["estado"] == "Sin cargar" for f in contr) and not alertas, "sin contrato cargado: sin alertas")
+# 4a2) licencias: instaladas vs contratadas
+contr, alertas, agentes = views.licencias_contratadas(con, cfg)
+check(all(f["estado"] == "Contrato sin cargar" for f in contr) and not alertas, "sin contrato cargado: sin alertas")
+n_s1 = q("SELECT COUNT(*) FROM registros WHERE fuente='s1' AND COALESCE(estado,'') != 'Desinstalado'")
+check(agentes["SentinelOne"]["instalados"] == n_s1, "agentes instalados = filas de la bajada (sin desinstalados)")
+a1 = agentes["SentinelOne"]
+check(a1["reportan"] + a1["no_reportan"] + a1["sin_fecha"] == a1["instalados"], "reportan + no reportan = instalados")
 pe = next(f for f in contr if f["herr"] == "Patch Manager" and f["tipo"] == "Estaciones")
 contratos.guardar(con, "Patch Manager", "Estaciones", "1.000", "")
 contratos.guardar(con, "Patch Manager", "Servidores", 1, 1)
-contratos.guardar(con, "SentinelOne", "Total", pe["necesarias"] + 500, None)
-contr, alertas = views.licencias_contratadas(con)
+contratos.guardar(con, "SentinelOne", "Total", n_s1 + 500, None)
+contr, alertas, _ = views.licencias_contratadas(con, cfg)
 F = {(f["herr"], f["tipo"]): f for f in contr}
 check(F[("Patch Manager", "Estaciones")]["contratadas"] == 1000 and F[("Patch Manager", "Estaciones")]["clase"] == "ok", "contratadas con separador de miles")
-check(F[("Patch Manager", "Servidores")]["estado"] == "Agotadas" and len(alertas) == 1, "agotadas genera alerta")
-check(F[("Patch Manager", "Estaciones")]["en_uso"] == F[("Patch Manager", "Estaciones")]["en_bajada"], "sin dato de consola usa la bajada")
-check(F[("Patch Manager", "Servidores")]["consola"] == 1, "dato de consola")
-s1t = F[("SentinelOne", "Total")]
-check(s1t["necesarias"] == k["nec"]["windows"], "SentinelOne total necesita todo el parque Windows")
+ps = F[("Patch Manager", "Servidores")]
+check(ps["estado"].startswith("Excedido por") and ps["diferencia"] < 0 and len(alertas) == 1, "instalados > contratadas: excedido y alerta")
+check(F[("SentinelOne", "Total")]["diferencia"] == 500, "diferencia = contratadas − instalados")
+contratos.guardar(con, "SentinelOne", "Total", n_s1 + 500, n_s1 + 600)
+f_ = {(f["herr"], f["tipo"]): f for f in views.licencias_contratadas(con, cfg)[0]}[("SentinelOne", "Total")]
+check(f_["estado"].startswith("Excedido por 100") and f_["difiere"], "con consola cargada manda la consola y avisa la diferencia")
 contratos.guardar(con, "Patch Manager", "Servidores", "", "")
 
 # 4b) análisis de cruce
@@ -246,9 +252,9 @@ try:
     env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
                                            excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con))
-    k["alertas"] = views.licencias_contratadas(con)[1]
+    _c, k["alertas"], k["agentes"] = views.licencias_contratadas(con, cfg)
     env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic,
-                                           conc=views.conciliacion(con, cfg), contr=views.licencias_contratadas(con)[0])
+                                           conc=views.conciliacion(con, cfg), contr=_c)
     ok += 1
 except NameError:
     pass

@@ -66,7 +66,7 @@ def resumen(request: Request):
     try:
         kk = views.kpis(con)
         kk["nec"] = views.parque(con, cfg)[0]["nec"]
-        kk["alertas"] = views.licencias_contratadas(con)[1]
+        _, kk["alertas"], kk["agentes"] = views.licencias_contratadas(con, cfg)
         return render(request, "resumen.html", ctx(
             request, con, pagina="resumen", k=kk, cob=views.cobertura(con, cfg),
             apps=views.por_aplicacion(con), bajadas=views.bajadas(con),
@@ -235,7 +235,7 @@ def ver_parque(request: Request):
     con = db.conectar()
     try:
         k, fuera_por, por_so, lic = views.parque(con, cfg)
-        contr, alertas = views.licencias_contratadas(con)
+        contr, alertas, k["agentes"] = views.licencias_contratadas(con, cfg)
         k["alertas"] = alertas
         return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so,
                                                   lic=lic, conc=views.conciliacion(con, cfg), contr=contr))

@@ -1,6 +1,6 @@
 """Inventario Cooporativo - consultas que alimentan las pantallas."""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import contratos
 import db
@@ -241,44 +241,66 @@ AGENTE = {"SentinelOne": "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado'", "Patc
 CAT_TIPO = {"Estaciones": "categoria != 'Servidor'", "Servidores": "categoria = 'Servidor'", "Total": "1=1"}
 
 
-def licencias_contratadas(con):
-    """Contratadas vs en uso vs lo que necesita el parque, por herramienta y tipo de licencia."""
-    q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
+FUENTE_HERR = {"SentinelOne": "s1", "Patch Manager": "patch"}
+
+
+def licencias_contratadas(con, cfg=None):
+    """Por herramienta y tipo: agentes instalados (lo que consume licencia), si reportan o no,
+    contratadas, si nos pasamos y lo que necesita el parque."""
+    cfg = cfg or db.cargar_config()
+    dias = cfg.get("dias_sin_contacto", 30)
+    limite = (datetime.now() - timedelta(days=dias)).strftime("%Y-%m-%d %H:%M")
+    q = lambda sql, *a: con.execute(sql, a).fetchone()[0]  # noqa
     cargadas = contratos.leer(con)
-    filas, alertas = [], []
+    filas, alertas, tot = [], [], {}
     for herr, tipos in contratos.TIPOS.items():
-        ag = AGENTE[herr]
+        fu = FUENTE_HERR[herr]
         for tipo in tipos:
-            cat = CAT_TIPO[tipo]
-            necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {cat}")
-            linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {cat}")
-            en_bajada = q(f"SELECT COUNT(*) FROM equipos WHERE {ag} AND {cat}")
-            recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {ag} AND {cat} AND COALESCE(parque,0)=0")
+            cat = CAT_TIPO[tipo].replace("categoria", "e.categoria")
+            base = (f"FROM registros r JOIN equipos e ON e.clave = r.clave "
+                    f"WHERE r.fuente='{fu}' AND COALESCE(r.estado,'') != 'Desinstalado' AND {cat}")
+            instalados = q(f"SELECT COUNT(*) {base}")                      # agentes (filas): consumen licencia
+            reportan = q(f"SELECT COUNT(*) {base} AND r.ultimo_contacto >= ?", limite)
+            sin_fecha = q(f"SELECT COUNT(*) {base} AND r.ultimo_contacto IS NULL")
+            equipos_ag = q(f"SELECT COUNT(DISTINCT r.clave) {base}")
+            necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {CAT_TIPO[tipo]}")
+            linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {CAT_TIPO[tipo]}")
+            recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {AGENTE[herr]} AND {CAT_TIPO[tipo]} AND COALESCE(parque,0)=0")
             c = cargadas.get((herr, tipo), {})
             contratadas, consola = c.get("contratadas"), c.get("en_uso_consola")
-            en_uso = consola if consola is not None else en_bajada
-            f = {"herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola, "en_bajada": en_bajada,
-                 "en_uso": en_uso, "necesarias": necesarias, "linux": linux, "recuperables": recuperables,
+            f = {"herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola,
+                 "instalados": instalados, "equipos_ag": equipos_ag, "repetidos": instalados - equipos_ag,
+                 "reportan": reportan, "no_reportan": instalados - reportan - sin_fecha, "sin_fecha": sin_fecha,
+                 "necesarias": necesarias, "linux": linux, "recuperables": recuperables, "dias": dias,
                  "actualizado": c.get("actualizado")}
+            # Para "¿nos pasamos?" manda la consola si se cargó (es lo que cuenta el fabricante)
+            en_uso = consola if consola is not None else instalados
+            f["en_uso"] = en_uso
+            f["difiere"] = consola is not None and abs(consola - instalados) > max(5, 0.05 * consola)
             if contratadas:
-                f["disponibles"] = contratadas - en_uso
+                f["diferencia"] = contratadas - en_uso
                 f["ocupacion"] = round(100 * en_uso / contratadas)
-                f["saldo"] = contratadas - necesarias
-                if en_uso >= contratadas:
+                f["saldo_parque"] = contratadas - necesarias
+                if en_uso > contratadas:
+                    f["estado"], f["clase"] = f"Excedido por {en_uso - contratadas}", "falta"
+                elif en_uso == contratadas:
                     f["estado"], f["clase"] = "Agotadas", "falta"
-                elif f["saldo"] < 0:
-                    f["estado"], f["clase"] = f"No alcanzan: faltan {-f['saldo']}", "falta"
+                elif f["saldo_parque"] < 0:
+                    f["estado"], f["clase"] = f"No alcanzan para el parque: faltan {-f['saldo_parque']}", "falta"
                 elif f["ocupacion"] >= 90:
-                    f["estado"], f["clase"] = f"Quedan {f['disponibles']}", "prob"
+                    f["estado"], f["clase"] = f"Quedan {f['diferencia']}", "prob"
                 else:
-                    f["estado"], f["clase"] = "Alcanzan", "ok"
+                    f["estado"], f["clase"] = f"Sobran {f['diferencia']}", "ok"
                 if f["clase"] != "ok":
                     alertas.append(f"{herr} {tipo.lower()}: {f['estado'].lower()} "
-                                   f"({en_uso} en uso de {contratadas} contratadas; el parque necesita {necesarias})")
+                                   f"({en_uso} en uso, {contratadas} contratadas)")
             else:
-                f["estado"], f["clase"] = "Sin cargar", "na"
+                f["estado"], f["clase"] = "Contrato sin cargar", "na"
             filas.append(f)
-    return filas, alertas
+            t_ = tot.setdefault(herr, {"instalados": 0, "reportan": 0, "no_reportan": 0, "sin_fecha": 0})
+            for k_ in t_:
+                t_[k_] += f[k_]
+    return filas, alertas, tot
 
 
 def filtro_lic(lid, que):
