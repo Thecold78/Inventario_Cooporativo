@@ -583,6 +583,19 @@ def reconstruir_equipos(con, cfg):
             dominio, en_dominio, activo, parque, familia))
 
 
+def recalcular_si_hace_falta(con, cfg=None):
+    """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
+    los equipos con los registros ya importados, sin volver a leer raw."""
+    n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL").fetchone()[0]
+    if not n:
+        return False
+    cfg = cfg or db.cargar_config()
+    resolver_claves(con)
+    reconstruir_equipos(con, cfg)
+    con.commit()
+    return True
+
+
 # --------------------------------------------------------------------------
 # Proceso principal
 # --------------------------------------------------------------------------

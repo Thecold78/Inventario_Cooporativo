@@ -142,6 +142,13 @@ try:
 except NameError:
     pass
 
+# 4c) base de una versión anterior: se recalcula sola
+con.execute("UPDATE equipos SET parque=NULL, so_familia=NULL")
+con.commit()
+check(importar.recalcular_si_hace_falta(con), "detecta base vieja y recalcula")
+check(views.parque(con, cfg)[0]["parque"] == k["parque"], "parque igual tras recalcular")
+check(not importar.recalcular_si_hace_falta(con), "no recalcula si no hace falta")
+
 # 5) archivo vacío no borra lo anterior
 n_nagios = con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0]
 con.close()

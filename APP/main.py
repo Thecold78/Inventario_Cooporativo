@@ -36,7 +36,17 @@ def render(request, nombre, contexto):
     return tpl.TemplateResponse(nombre, contexto)
 
 
+@app.on_event("startup")
+def al_iniciar():
+    con = db.conectar()
+    try:
+        imp.recalcular_si_hace_falta(con)
+    finally:
+        con.close()
+
+
 def ctx(request, con, **kw):
+    imp.recalcular_si_hace_falta(con)
     base = {"request": request, "pendientes": imp.cambios_pendientes(con),
             "hay_datos": con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] > 0}
     base.update(kw)
