@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titulo %}Acciones{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Acciones</h1><div class="sub">Lo que hay que hacer con cada equipo. La aplicación no ejecuta nada: sólo lleva el seguimiento. Se guarda sólo en esta PC (no se sube a GitHub). Para registrar una, abrí el equipo o marcá varios en <a href="/equipos">Equipos</a>.</div></div>
+<a class="btn sec" href="/acciones.csv?{{ qs }}">Exportar esta vista (CSV)</a></div>
+<form class="filtros" method="get">
+  <select name="estado" onchange="this.form.submit()">
+    <option value="pendientes" {{ 'selected' if f.estado=='pendientes' }}>Pendientes</option>
+    <option value="cerradas" {{ 'selected' if f.estado=='cerradas' }}>Cerradas (hechas, descartadas o resueltas)</option>
+    <option value="todas" {{ 'selected' if f.estado=='todas' }}>Todas</option>
+  </select>
+  <select name="tipo" onchange="this.form.submit()"><option value="">Todos los tipos</option>{% for k, v in tipos.items() %}<option value="{{ k }}" {{ 'selected' if f.tipo==k }}>{{ v }}</option>{% endfor %}</select>
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Equipo, detalle, responsable, ticket o usuario" style="min-width:300px">
+  <button class="btn">Filtrar</button>{% if f.q or f.tipo or f.estado != 'pendientes' %}<a href="/acciones">Limpiar</a>{% endif %}
+</form>
+<p class="nota">Se cierran solas cuando la bajada lo confirma: {% for k, v in auto.items() if v %}<b>{{ tipos[k] }}</b> {{ v }}{{ '; ' if not loop.last else '.' }}{% endfor %} Las cerradas se guardan {{ dias_hist }} días.</p>
+<div class="tabla-wrap"><table>
+<tr><th>Equipo</th><th>Acción</th><th>Detalle</th><th>Responsable</th><th>Ticket</th><th>Registrada</th><th>Fecha límite</th><th>Estado</th><th></th></tr>
+{% for a in filas %}<tr>
+<td><a href="/equipo/{{ a.clave|urlencode }}"><b>{{ a.clave }}</b></a>{% if not a.figura %}<br><small style="color:var(--tx3)">ya no figura en las bajadas</small>{% else %}<br><small style="color:var(--tx3)">{{ a.ou or '' }}{% if a.ultimo_usuario %} · {{ a.ultimo_usuario }}{% endif %}</small>{% endif %}</td>
+<td><span class="chip accion">📝 {{ a.descripcion }}</span></td>
+<td>{{ a.detalle or '—' }}</td><td>{{ a.responsable or '—' }}</td><td>{{ a.ticket or '—' }}</td>
+<td style="white-space:nowrap">{{ a.creada|fecha }}</td>
+<td style="white-space:nowrap">{% if a.limite %}<span class="{{ 'chip falta' if a.vencida }}">{{ a.limite }}{% if a.vencida %} · vencida{% endif %}</span>{% else %}—{% endif %}</td>
+<td>{% include "_accion_estado.html" %}</td>
+<td>{% set volver = '/acciones?' ~ qs %}{% include "_accion_botones.html" %}</td>
+</tr>{% else %}<tr><td colspan="9" class="vacio">No hay acciones {{ 'pendientes' if f.estado=='pendientes' else '' }} con ese filtro.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

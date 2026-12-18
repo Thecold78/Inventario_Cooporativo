@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -138,6 +138,8 @@ def conectar() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.executescript(ESQUEMA)
+    import acciones   # tablas de acciones pendientes (import local: acciones usa db)
+    acciones.preparar(con)
     cols = {r[1] for r in con.execute("PRAGMA table_info(equipos)")}
     for col, tipo in NUEVAS_COLUMNAS:   # base creada con una versión anterior
         if col not in cols:

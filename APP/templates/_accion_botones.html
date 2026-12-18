@@ -1,0 +1,4 @@
+<form method="post" action="/accion/{{ a.id }}/estado" class="filtros" style="margin:0;flex-wrap:nowrap"><input type="hidden" name="volver" value="{{ volver }}">
+{% if a.estado == 'Pendiente' %}<input name="nota" placeholder="Nota (opcional)" style="width:140px"><input name="responsable" placeholder="Quién" style="width:80px">
+<button class="btn" name="estado" value="Hecha">✔ Hecha</button><button class="btn sec" name="estado" value="Descartada">Descartar</button>
+{% else %}<button class="btn sec" name="estado" value="Reabierta">Reabrir</button>{% endif %}</form>

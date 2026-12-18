@@ -25,6 +25,16 @@
 {% if eq.fuera_inventario %}<li>No figura en Active Directory ni en vCenter.</li>{% endif %}
 </ul></div>
 {% endif %}
+<div class="tarjeta" style="margin-bottom:16px"><h2>Acciones</h2>
+<p class="nota">Anotá lo que hay que hacer con este equipo (moverlo de OU, quitarle el agente...). La aplicación no lo ejecuta, sólo lleva el seguimiento. Se guarda sólo en esta PC.</p>
+{% if accs %}<table style="margin-bottom:12px"><tr><th>Acción</th><th>Detalle</th><th>Responsable</th><th>Ticket</th><th>Registrada</th><th>Límite</th><th>Estado</th><th></th></tr>
+{% for a in accs %}<tr><td><span class="chip accion">📝 {{ a.descripcion }}</span></td><td>{{ a.detalle or '—' }}</td><td>{{ a.responsable or '—' }}</td><td>{{ a.ticket or '—' }}</td><td>{{ a.creada|fecha }}</td><td>{% if a.limite %}<span class="{{ 'chip falta' if a.vencida }}">{{ a.limite }}</span>{% else %}—{% endif %}</td><td>{% include "_accion_estado.html" %}</td>
+<td>{% set volver = '/equipo/' ~ (eq.clave|urlencode) %}{% include "_accion_botones.html" %}</td></tr>{% endfor %}</table>{% endif %}
+<form class="filtros" method="post" action="/acciones/registrar" style="margin:0"><input type="hidden" name="clave" value="{{ eq.clave }}"><input type="hidden" name="volver" value="/equipo/{{ eq.clave|urlencode }}">
+{% set form_id = None %}{% set tipos = tipos_acc %}{% include "_accion_form.html" %}<button class="btn">Registrar acción</button></form>
+{% if hist_acc %}<h3 style="font-size:13px;margin:16px 0 6px;color:var(--tx2)">Historial de acciones de este equipo</h3>
+<table>{% for h in hist_acc %}<tr><td style="width:130px">{{ h.fecha|fecha }}</td><td style="width:170px"><span class="chip {{ 'ok' if h.movimiento in ('Hecha','Resuelta según la bajada') else ('na' if h.movimiento == 'Descartada' else 'prob') }}">{{ h.movimiento }}</span></td><td>{{ h.descripcion }}</td><td style="color:var(--tx2)">{{ h.nota or '' }}</td><td style="color:var(--tx2)">{{ h.responsable or '' }}</td></tr>{% endfor %}</table>{% endif %}
+</div>
 <div class="tarjeta" style="margin-bottom:16px"><h2>Estado declarado por infraestructura</h2>
 <p class="nota">Si un control no corresponde a este equipo (por ejemplo, no requiere monitoreo) o el equipo está dado de baja, declaralo acá. Deja de contar como brecha y se respeta en cada importación. Se guarda sólo en esta PC.</p>
 {% if excs %}<table style="margin-bottom:12px"><tr><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>

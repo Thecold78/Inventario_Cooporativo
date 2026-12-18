@@ -21,6 +21,7 @@ import datos_prueba  # noqa: E402
 import db  # noqa: E402
 import importar  # noqa: E402
 import views  # noqa: E402
+import acciones  # noqa: E402
 import cruce  # noqa: E402
 import excepciones as exc  # noqa: E402
 import contratos  # noqa: E402
@@ -211,9 +212,12 @@ try:
     env.get_template("equipos.html").render(**base, pagina="equipos", total=total, filas=filas, titulo_h="x",
                                             f={"q": "", "cat": "", "h": "", "falta": ""}, fuentes=db.FUENTES,
                                             esp=cfg["controles_esperados"], esp_ap=cfg["controles_vm_apagada"],
-                                            hall=views.hallazgos_def(cfg), qs="")
+                                            hall=views.hallazgos_def(cfg), qs="", tipos_acc=acciones.TIPOS)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-                                           excs=[], opciones=exc.CONTROLES, hist=[])
+                                           excs=[], opciones=exc.CONTROLES, hist=[],
+                                           accs=[], tipos_acc=acciones.TIPOS, auto_acc=acciones.AUTO, hist_acc=[])
+    env.get_template("acciones.html").render(**base, pagina="acciones", filas=[], tipos=acciones.TIPOS, auto=acciones.AUTO,
+                                             f={"estado": "pendientes", "tipo": "", "q": ""}, qs="", dias_hist=90)
     env.get_template("hallazgos.html").render(**base, pagina="hallazgos", hall=views.hallazgos(con, cfg))
     ok += 1
 except ImportError:
@@ -301,7 +305,8 @@ try:
     env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
     env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-                                           excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con))
+                                           excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con),
+                                           accs=[], tipos_acc=acciones.TIPOS, auto_acc=acciones.AUTO, hist_acc=[])
     _c, k["alertas"], k["agentes"] = views.licencias_contratadas(con, cfg)
     env.get_template("parque.html").render(**base, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so, lic=lic,
                                            conc=views.conciliacion(con, cfg), contr=_c)
@@ -369,6 +374,34 @@ importar.importar()
 con = db.conectar()
 check(con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0] == n_nagios, "archivo vacío conserva datos")
 check(db.BAK_PATH.exists(), "se genera copia .bak")
+con.close()
+
+# 6) acciones pendientes: se guardan como dato, se cierran a mano o cuando la bajada lo confirma
+import acciones  # noqa: E402
+con = db.conectar()
+n = acciones.registrar(con, ["STOCKDEMO01", "STOCKDEMO02", "STOCKDEMO01"], "OU", "mover a PC_Demo", "operador", "T-1", "2026-01-01")
+check(n == 2 and acciones.contar_pendientes(con) == 2, "acción masiva: una por equipo, sin repetir")
+acciones.registrar(con, ["STOCKDEMO01"], "OU", "mover a PC_Demo (actualizado)")
+check(acciones.contar_pendientes(con) == 2, "misma acción pendiente se actualiza, no se duplica")
+check(views.listar_equipos(con, cfg, h="con-accion")[0] == 2, "filtro equipos con acción pendiente")
+fila = [x for x in views.listar_equipos(con, cfg, q="STOCKDEMO01")[1] if x["clave"] == "STOCKDEMO01"][0]
+check(fila["acciones"] and fila["acciones"][0]["vencida"], "la lista muestra la acción y marca la fecha límite vencida")
+check(con.execute("SELECT parque FROM equipos WHERE clave='STOCKDEMO01'").fetchone()[0] == 0, "registrar una acción no cambia el cálculo")
+a2 = acciones.listar(con, clave="STOCKDEMO02")[0]
+acciones.cambiar(con, a2["id"], "Hecha", "movido", "operador")
+check(acciones.contar_pendientes(con) == 1 and acciones.listar(con, clave="STOCKDEMO02", estado="todas")[0]["estado"] == "Hecha", "marcar como hecha")
+acciones.cambiar(con, a2["id"], "Reabierta")
+check(acciones.contar_pendientes(con) == 2, "reabrir")
+acciones.registrar(con, ["LNXDEMO01"], "Otro", "revisar")
+# la bajada confirma: STOCKDEMO01 se movió de OU
+con.execute("UPDATE registros SET detalle=replace(detalle, 'Sin_Asignar', 'Operativa') WHERE fuente='ad' AND clave='STOCKDEMO01'")
+con.commit()
+importar.recalcular(con)
+a1 = acciones.listar(con, clave="STOCKDEMO01", estado="todas")[0]
+check(a1["estado"] == "Resuelta según la bajada" and "OU" in (a1["nota_cierre"] or ""), "se resuelve sola cuando AD muestra otra OU")
+check(acciones.contar_pendientes(con) == 2, "las demás siguen pendientes ('Otro' nunca se cierra solo)")
+movs = [h["movimiento"] for h in acciones.historial(con, "STOCKDEMO01")]
+check(movs[0] == "Resuelta según la bajada" and "Registrada" in movs and "Actualizada" in movs, "historial de la acción")
 con.close()
 
 print(f"OK: {ok} pruebas pasaron (versión {db.VERSION})")

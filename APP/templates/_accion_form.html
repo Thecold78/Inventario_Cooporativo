@@ -1,0 +1,8 @@
+{# Formulario para registrar una acción. Variables: tipos, volver, claves (lista) o form_id para usar con casillas #}
+<div class="accion-form">
+  <select name="tipo" {% if form_id %}form="{{ form_id }}"{% endif %} required>{% for k, v in tipos.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <input name="detalle" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Detalle (ej. mover a PC_Vital, usuario rrhhes)" style="min-width:280px">
+  <input name="responsable" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Responsable" style="width:130px">
+  <input name="ticket" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Ticket" style="width:100px">
+  <label style="color:var(--tx2);font-size:13px">Fecha límite <input type="date" name="limite" {% if form_id %}form="{{ form_id }}"{% endif %}></label>
+</div>

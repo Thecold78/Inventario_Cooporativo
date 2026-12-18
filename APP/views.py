@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta
 
 import contratos
+import acciones
 import db
 
 PRENDIDA = "COALESCE(vm_estado,'') NOT IN ('Apagada','Suspendida')"
@@ -71,6 +72,8 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
+        ("con-accion", "Con acción pendiente", "Equipos con una acción registrada que todavía no se hizo (mover de OU, quitar agente, dar de baja...). Ver la pantalla Acciones.", "info",
+         "EXISTS (SELECT 1 FROM acciones a WHERE a.clave=equipos.clave AND a.estado='Pendiente')"),
         ("sin-asignar-en-uso", "En OU sin asignar pero en uso", f"Están en la OU de equipos sin asignar, pero SentinelOne o Patch Manager los vio en los últimos {du} días. Revisar el último usuario: probablemente se entregaron y falta moverlos de OU.", "advertencia",
          f"COALESCE(sin_uso,0)=1 AND EXISTS (SELECT 1 FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch') AND r.ultimo_contacto >= '{desde_uso}')"),
         ("sin-asignar-agente", "En OU sin asignar con agente instalado", "Están en una OU de equipos sin asignar (en stock): no necesitan licencia, pero tienen SentinelOne o Patch Manager. Licencia recuperable.", "advertencia",
@@ -467,6 +470,9 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     filas = [dict(r) for r in con.execute(
         f"SELECT * FROM equipos WHERE {sql} ORDER BY {orden} LIMIT {int(limite)}", args)]
     agregar_conexiones(con, cfg, filas, destacar=fuente_orden)
+    pend = acciones.pendientes_por_equipo(con, [x["clave"] for x in filas])
+    for x in filas:
+        x["acciones"] = pend.get(x["clave"], [])
     return total, filas, titulo_h
 
 

@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 import contratos
 import cruce
 import db
+import acciones as acc
 import excepciones as exc
 import importar as imp
 import views
@@ -55,7 +56,8 @@ def al_iniciar():
 def ctx(request, con, **kw):
     imp.recalcular_si_hace_falta(con)
     base = {"request": request, "pendientes": imp.cambios_pendientes(con),
-            "hay_datos": con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] > 0}
+            "hay_datos": con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] > 0,
+            "acc_pend": acc.contar_pendientes(con)}
     base.update(kw)
     return base
 
@@ -86,7 +88,7 @@ def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: st
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
             f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", ["Backup"]),
-            hall=views.hallazgos_def(cfg), qs=request.url.query))
+            hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS))
     finally:
         con.close()
 
@@ -124,7 +126,9 @@ def equipo(request: Request, clave: str):
             return RedirectResponse("/equipos")
         return render(request, "equipo.html", ctx(
             request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
-            excs=exc.listar(con, clave), opciones=exc.CONTROLES, hist=exc.historial(con, clave)))
+            excs=exc.listar(con, clave), opciones=exc.CONTROLES, hist=exc.historial(con, clave),
+            accs=acc.listar(con, clave, estado="todas"), tipos_acc=acc.TIPOS, auto_acc=acc.AUTO,
+            hist_acc=acc.historial(con, clave)))
     finally:
         con.close()
 
@@ -178,6 +182,67 @@ async def quitar_excepcion(request: Request, exc_id: int):
         con.close()
     volver = f.get("volver") or "/excepciones"
     return RedirectResponse(volver if volver.startswith("/") else "/excepciones", status_code=303)
+
+
+def _volver(f, defecto="/acciones"):
+    v = f.get("volver") or defecto
+    return v if v.startswith("/") and not v.startswith("//") else defecto
+
+
+@app.post("/acciones/registrar")
+async def registrar_accion(request: Request):
+    cuerpo = (await request.body()).decode("utf-8", errors="replace")
+    datos = parse_qs(cuerpo, keep_blank_values=True)
+    f = {k: v[0] for k, v in datos.items()}
+    con = db.conectar()
+    try:
+        acc.registrar(con, datos.get("clave", []), f.get("tipo", ""), f.get("detalle", ""), f.get("responsable", ""),
+                      f.get("ticket", ""), f.get("limite") or None)
+    finally:
+        con.close()
+    return RedirectResponse(_volver(f), status_code=303)
+
+
+@app.post("/accion/{acc_id}/estado")
+async def estado_accion(request: Request, acc_id: int):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        acc.cambiar(con, acc_id, f.get("estado", ""), f.get("nota", ""), f.get("responsable", ""))
+    finally:
+        con.close()
+    return RedirectResponse(_volver(f), status_code=303)
+
+
+@app.get("/acciones", response_class=HTMLResponse)
+def ver_acciones(request: Request, estado: str = "pendientes", tipo: str = "", q: str = ""):
+    con = db.conectar()
+    try:
+        return render(request, "acciones.html", ctx(
+            request, con, pagina="acciones", filas=acc.listar(con, estado=estado, tipo=tipo, q=q),
+            tipos=acc.TIPOS, auto=acc.AUTO, f={"estado": estado, "tipo": tipo, "q": q}, qs=request.url.query,
+            dias_hist=db.cargar_config().get("dias_historial", 90)))
+    finally:
+        con.close()
+
+
+@app.get("/acciones.csv")
+def acciones_csv(estado: str = "pendientes", tipo: str = "", q: str = ""):
+    con = db.conectar()
+    try:
+        filas = acc.listar(con, estado=estado, tipo=tipo, q=q)
+    finally:
+        con.close()
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    cols = ["clave", "descripcion", "detalle", "responsable", "ticket", "limite", "estado", "creada", "cerrada",
+            "nota_cierre", "ou", "ultimo_usuario"]
+    w.writerow(["equipo", "accion", "detalle", "responsable", "ticket", "fecha_limite", "estado", "registrada", "cerrada",
+                "nota_cierre", "ou", "ultimo_usuario"])
+    for r in filas:
+        w.writerow([r.get(c) for c in cols])
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=acciones.csv"})
 
 
 @app.get("/excepciones", response_class=HTMLResponse)

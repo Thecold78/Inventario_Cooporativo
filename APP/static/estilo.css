@@ -206,3 +206,12 @@ details.desglose[open] summary h2::before{content:"▾ "}
 details.desglose h3{font-size:13px;margin:14px 0 8px;color:var(--tx2)}
 table.conc .num{text-align:right;font-variant-numeric:tabular-nums}
 table.conc tr.sub td,table.conc tr.tot td{border-top:1px solid var(--borde)}
+
+/* Acciones */
+nav a .badge{margin-left:auto;background:var(--acento);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px}
+.chip.accion{background:rgba(120,90,220,.14);color:#7c5ce0;text-decoration:none;white-space:nowrap}
+.chip.accion.vencida{outline:1px solid var(--crit)}
+.masivo{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;margin-bottom:10px;
+  border:1px solid var(--acento);border-radius:10px;background:var(--sup)}
+.accion-form{display:contents}
+.masivo[hidden]{display:none}

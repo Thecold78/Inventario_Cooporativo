@@ -15,6 +15,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import acciones
 import db
 import excepciones as exc_mod
 
@@ -759,6 +760,7 @@ def reconstruir_equipos(con, cfg):
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
             hostname, vm_nombre, ou, sin_uso, ultimo_usuario))
+    acciones.verificar(con)   # acciones pendientes que la bajada ya confirma
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
