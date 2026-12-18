@@ -577,11 +577,35 @@ _tw = Qs("SELECT COUNT(*) FROM equipos WHERE COALESCE(so_familia,'') LIKE 'Windo
 check(views.listar_equipos(con, cfg, sof=["grupo:windows"])[0] == _tw, "atajo todo Windows")
 check(views.listar_equipos(con, cfg, sof=["grupo:windows"])[0] + views.listar_equipos(con, cfg, sof=["grupo:no-windows"])[0] == Qs("SELECT COUNT(*) FROM equipos"), "todo Windows + el resto = todos los equipos")
 check(views.listar_equipos(con, cfg, sof=["grupo:windows-server"])[0] + views.listar_equipos(con, cfg, sof=["grupo:windows-estaciones"])[0] == _tw, "Windows Server + Windows estaciones = todo Windows")
+# filtros con casillas: la cantidad de cada opción = lo que lista al elegirla
+_fl = views.opciones_filtros(con, cfg, {})
+check([x["nombre"] for x in _fl] == ["cat", "h", "falta", "parq", "dom", "sof"], "los seis filtros de Equipos")
+_mal = [(x["nombre"], o["v"], o["n"], views.listar_equipos(con, cfg, **{x["nombre"]: [o["v"]]})[0])
+        for x in _fl for o in x["opciones"] if o["n"] and views.listar_equipos(con, cfg, **{x["nombre"]: [o["v"]]})[0] != o["n"]]
+check(not _mal, f"cada opción de filtro lista la cantidad que muestra ({_mal[:3]})")
+_c = {o["v"]: o["n"] for o in _fl[0]["opciones"]}
+check(views.listar_equipos(con, cfg, cat=["Servidor", "Estación"])[0] == _c["Servidor"] + _c["Estación"], "Categoría: varias opciones se suman")
+check(views.listar_equipos(con, cfg, parq=["1", "0"])[0] == Qs("SELECT COUNT(*) FROM equipos"), "Parque: las dos opciones = todos")
+_h2 = views.listar_equipos(con, cfg, h=["sin-edr", "sin-parches"])[0]
+check(_h2 == Qs("SELECT COUNT(*) FROM equipos WHERE (" + " OR ".join(f"({views.where_hallazgo(d[0], d[4])})" for d in views.hallazgos_def(cfg) if d[0] in ("sin-edr", "sin-parches")) + ")"),
+      "Hallazgo: varias opciones = equipos con cualquiera de ellos")
+check(views.listar_equipos(con, cfg, cat=["Servidor"], sof=["grupo:windows-estaciones"])[0] == 0, "filtros distintos se cruzan (y)")
+check(views.listar_equipos(con, cfg, h="sin-edr", cat="Estación")[0] == views.listar_equipos(con, cfg, h=["sin-edr"], cat=["Estación"])[0], "links viejos (texto) = selección de una opción")
 # pantallas
 try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
+    _r2 = cli.get("/equipos?cat=Servidor&cat=Estaci%C3%B3n&h=sin-edr")
+    check(_r2.status_code == 200 and "Categoría: <b>2 elegidos</b>" in _r2.text, "pantalla con varias categorías elegidas")
+    check(cli.get("/equipos.csv?cat=Servidor&cat=Estaci%C3%B3n").text.count("\n") == _c["Servidor"] + _c["Estación"] + 1, "CSV con varias categorías")
+    # todos los links a Equipos de las demás pantallas abren y no dan error
+    import re as _re
+    _links = set()
+    for _pag in ("/", "/parque", "/hallazgos", "/backup", "/soporte", "/cruce"):
+        _links |= set(_re.findall(r'href="(/equipos\?[^"#]*)"', cli.get(_pag).text))
+    _err = [u for u in _links if cli.get(u.replace("&amp;", "&")).status_code != 200]
+    check(_links and not _err, f"los {len(_links)} links a Equipos desde otras pantallas abren ({_err[:3]})")
     _r = cli.get("/equipos?sof=Windows%2010")
     check(_r.status_code == 200 and 'value="Windows 10" checked' in _r.text, "pantalla Equipos con el filtro Sistema elegido")
     check(">Limpiar<" in cli.get("/equipos").text and 'href="/equipos" data-tip="Quitar todos los filtros">Limpiar' in cli.get("/equipos?sof=grupo:windows").text,

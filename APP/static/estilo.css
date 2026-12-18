@@ -236,3 +236,15 @@ nav a .badge{margin-left:auto;background:var(--acento);color:#fff;border-radius:
 .multisel label small{color:var(--tx3)}
 .multisel .ms-tit{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--tx3);margin:6px 2px 2px}
 .multisel .ms-pie{position:sticky;bottom:-8px;background:var(--sup);display:flex;gap:8px;padding:8px 0 4px;border-top:1px solid var(--borde);margin-top:6px}
+
+/* Filtros con casillas (estilo consola) */
+.multisel summary.activo{border-color:var(--acento);background:color-mix(in srgb, var(--acento) 10%, var(--sup))}
+.multisel .ms-panel{min-width:300px;padding:10px}
+.multisel .ms-buscar{width:100%;margin-bottom:6px}
+.multisel .ms-orden{font-size:12px;color:var(--tx3);margin:2px 2px 6px}
+.multisel .ms-lista{max-height:330px;overflow:auto}
+.multisel label{display:grid;grid-template-columns:18px 1fr auto;gap:8px;padding:5px 4px;border-radius:6px}
+.multisel label:hover{background:var(--sup2)}
+.multisel label small{color:var(--tx3);font-variant-numeric:tabular-nums}
+.multisel label.cero{opacity:.55}
+.multisel .ms-pie{justify-content:space-between;align-items:center}

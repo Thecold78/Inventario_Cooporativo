@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block titulo %}Equipos<script>
-document.addEventListener('click',e=>{const d=document.getElementById('ms-sof');if(d&&d.open&&!d.contains(e.target))d.open=false;});
+// Filtros con casillas: se aplican al cerrar el panel si algo cambió
+let msCambiado=false;
+function msCambio(){msCambiado=true;}
+function msBuscar(i){const t=i.value.toLowerCase();i.closest('.ms-panel').querySelectorAll('label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(t)?'':'none');}
+function msLimpiar(a){a.closest('.ms-panel').querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false);document.getElementById('form-filtros').submit();return false;}
+document.querySelectorAll('details.multisel').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){document.querySelectorAll('details.multisel').forEach(o=>{if(o!==d)o.open=false});const s=d.querySelector('.ms-buscar');if(s)setTimeout(()=>s.focus(),0);}}));
+document.addEventListener('click',e=>{const abierto=document.querySelector('details.multisel[open]');if(abierto&&!abierto.contains(e.target)){abierto.open=false;if(msCambiado)document.getElementById('form-filtros').submit();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const abierto=document.querySelector('details.multisel[open]');if(abierto){abierto.open=false;if(msCambiado)document.getElementById('form-filtros').submit();}}});
 function contarSel(){const n=document.querySelectorAll('input.sel:checked').length;document.getElementById('n-sel').textContent=n;document.getElementById('barra-masivo').hidden=!n;}
 function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.checked=v);document.getElementById('sel-todos').checked=v;contarSel();}
 </script>
@@ -8,48 +15,29 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 {% block contenido %}
 <div class="cab"><div><h1>Equipos</h1><div class="sub">{{ total }} equipo(s){% if total > filas|length %} · se muestran {{ filas|length }}{% endif %}</div></div>
 <a class="btn sec" href="/equipos.csv?{{ qs }}">Exportar esta vista (CSV)</a></div>
-<form class="filtros" method="get">
-  <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar nombre, IP o sistema operativo" style="min-width:300px">
-  <select name="cat" onchange="this.form.submit()">
-    <option value="">Todas las categorías</option>
-    {% for c in ['Servidor','Estación','Sin clasificar'] %}<option {{ 'selected' if f.cat==c }}>{{ c }}</option>{% endfor %}
-  </select>
-  <select name="h" onchange="this.form.submit()">
-    <option value="">Todos los equipos</option>
-    {% for hid, t, _, _, _ in hall %}<option value="{{ hid }}" {{ 'selected' if f.h==hid }}>{{ t }}</option>{% endfor %}
-  </select>
-  <select name="falta" onchange="this.form.submit()">
-    <option value="">No está en… (cualquiera)</option>
-    {% for k, v in fuentes.items() %}<option value="{{ k }}" {{ 'selected' if f.falta==k }}>No está en {{ v[0] }}</option>{% endfor %}
-  </select>
-  <select name="parq" onchange="this.form.submit()">
-    <option value="">Parque: todos</option>
-    <option value="1" {{ 'selected' if f.parq=='1' }}>En el parque (activos)</option>
-    <option value="0" {{ 'selected' if f.parq=='0' }}>Fuera del parque</option>
-  </select>
-  <select name="dom" onchange="this.form.submit()">
-    <option value="">Dominio: todos</option>
-    <option value="en" {{ 'selected' if f.dom=='en' }}>En dominio</option>
-    <option value="fuera" {{ 'selected' if f.dom=='fuera' }}>Fuera de dominio</option>
-    {% if f.dom not in ('', 'en', 'fuera') %}<option selected value="{{ f.dom }}">{{ f.dom }}</option>{% endif %}
-  </select>
-  {% set gso = grupos_so|default({}) %}{% set sel = (f.sof if f.sof is not string else [f.sof]) if f.sof else [] %}
-  <details class="multisel" id="ms-sof">
-    <summary>{% if sel %}Sistema: {% if sel|length == 1 %}{{ gso[sel[0]][0] if sel[0] in gso else sel[0] }}{% else %}{{ sel|length }} elegidos{% endif %}{% else %}Sistema: todos{% endif %}</summary>
+<form class="filtros" method="get" id="form-filtros">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar nombre, IP, sistema, OU o usuario" style="min-width:280px">
+  {% for fl in filtros|default([]) %}
+  <details class="multisel" data-filtro="{{ fl.nombre }}">
+    <summary class="{{ 'activo' if fl.sel }}">{{ fl.titulo }}{% if fl.resumen %}: <b>{{ fl.resumen }}</b>{% endif %}</summary>
     <div class="ms-panel">
-      <div class="ms-tit">Atajos</div>
-      {% for k, v in gso.items() %}<label><input type="checkbox" name="sof" value="{{ k }}" {{ 'checked' if k in sel }}> {{ v[0] }}</label>{% endfor %}
-      <div class="ms-tit">Sistemas</div>
-      {% for s in sistemas|default([]) %}<label><input type="checkbox" name="sof" value="{{ s.so }}" {{ 'checked' if s.so in sel }}> {{ s.so }} <small>({{ s.n }})</small></label>{% endfor %}
-      <div class="ms-pie"><button class="btn" type="submit">Aplicar</button><button class="btn sec" type="button" onclick="document.querySelectorAll('#ms-sof input').forEach(c=>c.checked=false)">Ninguno</button></div>
+      <input type="search" class="ms-buscar" placeholder="Buscar" oninput="msBuscar(this)">
+      <div class="ms-orden">Cantidad: de mayor a menor</div>
+      <div class="ms-lista">
+      {% for o in fl.opciones %}{% if o.atajo and loop.first %}<div class="ms-tit">Atajos</div>{% endif %}{% if not o.atajo and loop.previtem is defined and loop.previtem.atajo %}<div class="ms-tit">Sistemas</div>{% endif %}
+        <label class="{{ 'cero' if not o.n }}"><input type="checkbox" name="{{ fl.nombre }}" value="{{ o.v }}" {{ 'checked' if o.v in fl.sel }} onchange="msCambio(this)"><span>{{ o.label }}</span><small>{{ "{:,}".format(o.n).replace(",", ".") }}</small></label>
+      {% endfor %}
+      </div>
+      <div class="ms-pie"><a href="#" onclick="return msLimpiar(this)">Limpiar</a><button class="btn" type="submit">Aplicar</button></div>
     </div>
   </details>
-  {% if f.sog %}<input type="hidden" name="sog" value="{{ f.sog }}"><span class="filtro-activo">Soporte de: <b>{{ f.sog }}</b> <a href="/equipos">✕</a></span>{% endif %}
+  {% endfor %}
   {% if f.lic %}<input type="hidden" name="lic" value="{{ f.lic }}"><input type="hidden" name="que" value="{{ f.que }}">{% endif %}
+  {% if f.sog %}<input type="hidden" name="sog" value="{{ f.sog }}"><span class="filtro-activo">Soporte de: <b>{{ f.sog }}</b> <a href="/equipos">✕</a></span>{% endif %}
   <button class="btn">Filtrar</button>
   {% if f.q or f.cat or f.h or f.falta or f.dom or f.parq or f.sof or f.lic or f.sog %}<a href="/equipos" data-tip="Quitar todos los filtros">Limpiar</a>{% else %}<span style="color:var(--tx3)" data-tip="No hay filtros activos">Limpiar</span>{% endif %}
 </form>
-{% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?cat={{ f.cat }}">✕</a></span></p>{% endif %}
+{% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?{{ qs_sin_h|default('') }}" data-tip="Quitar este filtro">✕</a></span></p>{% endif %}
 {% macro celda(presente, estado, app, esperado=True) -%}
   {%- set c = clase(estado) if presente or estado not in ('Falta', None) else 'falta' -%}
   {%- if c == 'falta' and not esperado %}{% set c = 'na' %}{% set estado = 'No está (no se exige para esta categoría)' %}{% endif -%}
@@ -86,7 +74,14 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 {% else %}<tr><td colspan="17" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
 </table></div>
 <script>
-document.addEventListener('click',e=>{const d=document.getElementById('ms-sof');if(d&&d.open&&!d.contains(e.target))d.open=false;});
+// Filtros con casillas: se aplican al cerrar el panel si algo cambió
+let msCambiado=false;
+function msCambio(){msCambiado=true;}
+function msBuscar(i){const t=i.value.toLowerCase();i.closest('.ms-panel').querySelectorAll('label').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(t)?'':'none');}
+function msLimpiar(a){a.closest('.ms-panel').querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false);document.getElementById('form-filtros').submit();return false;}
+document.querySelectorAll('details.multisel').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){document.querySelectorAll('details.multisel').forEach(o=>{if(o!==d)o.open=false});const s=d.querySelector('.ms-buscar');if(s)setTimeout(()=>s.focus(),0);}}));
+document.addEventListener('click',e=>{const abierto=document.querySelector('details.multisel[open]');if(abierto&&!abierto.contains(e.target)){abierto.open=false;if(msCambiado)document.getElementById('form-filtros').submit();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const abierto=document.querySelector('details.multisel[open]');if(abierto){abierto.open=false;if(msCambiado)document.getElementById('form-filtros').submit();}}});
 function contarSel(){const n=document.querySelectorAll('input.sel:checked').length;document.getElementById('n-sel').textContent=n;document.getElementById('barra-masivo').hidden=!n;}
 function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.checked=v);document.getElementById('sel-todos').checked=v;contarSel();}
 </script>

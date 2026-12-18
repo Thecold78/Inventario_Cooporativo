@@ -4,7 +4,7 @@ import io
 import os
 import threading
 from pathlib import Path
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs, quote, urlencode
 
 from typing import List
 
@@ -83,8 +83,9 @@ def resumen(request: Request):
 
 
 @app.get("/equipos", response_class=HTMLResponse)
-def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = "",
-            dom: str = "", parq: str = "", sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
+def equipos(request: Request, q: str = "", cat: List[str] = Query(default=[]), h: List[str] = Query(default=[]),
+            falta: List[str] = Query(default=[]), dom: List[str] = Query(default=[]), parq: List[str] = Query(default=[]),
+            sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
@@ -93,14 +94,17 @@ def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: st
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
             f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que, "sog": sog}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
             hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS, sistemas=views.sistemas(con),
-            grupos_so=views.GRUPOS_SO))
+            grupos_so=views.GRUPOS_SO,
+            filtros=views.opciones_filtros(con, cfg, {"cat": cat, "h": h, "falta": falta, "parq": parq, "dom": dom, "sof": sof}),
+            qs_sin_h=urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "h"])))
     finally:
         con.close()
 
 
 @app.get("/equipos.csv")
-def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
-                dom: str = "", parq: str = "", sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
+def equipos_csv(q: str = "", cat: List[str] = Query(default=[]), h: List[str] = Query(default=[]),
+                falta: List[str] = Query(default=[]), dom: List[str] = Query(default=[]), parq: List[str] = Query(default=[]),
+                sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:

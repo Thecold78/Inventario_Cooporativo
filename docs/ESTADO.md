@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.21.3 (18/12/2026)
+## Versión actual: 0.22.0 (18/12/2026)
+- 0.22.0: **todos los filtros de Equipos con casillas**, al estilo de la consola de SentinelOne: Categoría, Hallazgo, No está en, Parque, Dominio y Sistema. Cada uno abre un panel con buscador, la cantidad de equipos de cada opción (de mayor a menor), Limpiar y Aplicar; también se aplica al cerrar el panel. Dentro de un filtro se suman las opciones ("o"); entre filtros, se cruzan ("y"). Los links de otras pantallas siguen funcionando. El ✕ del hallazgo quita solo ese filtro.
 - 0.21.3: "Limpiar" queda siempre visible en Equipos (atenuado cuando no hay filtros activos).
 - 0.21.2: el filtro **Sistema** de Equipos pasa a ser de selección múltiple (casillas), con atajos: todo Windows, Windows Server, Windows de estaciones, todo Linux y todo lo que no es Windows. Se combina con los demás filtros y con el CSV.
 - 0.21.1: filtro **Sistema** en Equipos (desplegable con cada sistema operativo y su cantidad); se combina con los demás filtros y con la exportación a CSV.

@@ -463,41 +463,83 @@ def sistemas(con):
         "ORDER BY so_familia LIKE 'Windows Server%' DESC, so_familia LIKE 'Windows%' DESC, so_familia")]
 
 
+def _lista(x):
+    """Un filtro puede llegar como texto (links viejos) o como lista (selección múltiple)."""
+    return [v for v in ([x] if isinstance(x, str) else (x or [])) if v]
+
+
+def opciones_filtros(con, cfg, f):
+    """Opciones de cada filtro de Equipos con su cantidad de equipos (de mayor a menor), para los paneles con casillas."""
+    q = lambda sql, *a: con.execute(sql, a).fetchone()[0]  # noqa
+    ordenar = lambda ops: sorted(ops, key=lambda o: (-o["n"], o["label"]))  # noqa
+    cats = [{"v": c, "label": c, "n": n} for c, n in con.execute("SELECT categoria, COUNT(*) FROM equipos GROUP BY categoria") if c]
+    hall_ = [{"v": x["id"], "label": x["titulo"], "n": x["n"]} for x in hallazgos(con, cfg)]
+    falta = [{"v": k, "label": f"No está en {v[0]}", "n": q(f"SELECT COUNT(*) FROM equipos WHERE en_{k}=0")} for k, v in db.FUENTES.items()]
+    parq = [{"v": "1", "label": "En el parque (activos)", "n": q("SELECT COUNT(*) FROM equipos WHERE parque=1")},
+            {"v": "0", "label": "Fuera del parque", "n": q("SELECT COUNT(*) FROM equipos WHERE COALESCE(parque,0)=0")}]
+    dom = [{"v": "en", "label": "En dominio", "n": q("SELECT COUNT(*) FROM equipos WHERE en_dominio=1")},
+           {"v": "fuera", "label": "Fuera de dominio", "n": q("SELECT COUNT(*) FROM equipos WHERE COALESCE(en_dominio,0)=0")}]
+    dom += [{"v": d, "label": d, "n": n} for d, n in con.execute(
+        "SELECT COALESCE(dominio,'Sin dominio'), COUNT(*) FROM equipos GROUP BY 1")]
+    so_g = [{"v": k, "label": v[0], "n": q(f"SELECT COUNT(*) FROM equipos WHERE {v[1]}"), "atajo": True} for k, v in GRUPOS_SO.items()]
+    so_s = [{"v": s["so"], "label": s["so"], "n": s["n"]} for s in sistemas(con)]
+    salida = []
+    for nombre, titulo, ops in (("cat", "Categoría", ordenar(cats)), ("h", "Hallazgo", ordenar(hall_)),
+                                ("falta", "No está en", ordenar(falta)), ("parq", "Parque", parq),
+                                ("dom", "Dominio", dom[:2] + ordenar(dom[2:])), ("sof", "Sistema", so_g + ordenar(so_s))):
+        sel = _lista(f.get(nombre))
+        etiquetas = {o["v"]: o["label"] for o in ops}
+        salida.append({"nombre": nombre, "titulo": titulo, "opciones": ops, "sel": sel,
+                       "resumen": (etiquetas.get(sel[0], sel[0]) if len(sel) == 1 else f"{len(sel)} elegidos") if sel else ""})
+    return salida
+
+
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog=""):
     where, args = ["1=1"], []
+    cats, hs, faltas, doms, parqs = _lista(cat), _lista(h), _lista(falta), _lista(dom), _lista(parq)
     if sog:
         where.append("so_grupo=?")
         args.append(sog)
     if q:
         where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?)")
         args += [f"%{q}%"] * 8
-    if cat:
-        where.append("categoria=?")
-        args.append(cat)
+    if cats:
+        where.append(f"categoria IN ({','.join('?' * len(cats))})")
+        args += cats
     titulo_h = None
-    if h.startswith("total-"):
-        g = next((x for x in GRUPOS_TOTAL if x[0] == h[6:]), None)
-        if g:
-            where.append(f"({GRUPO_SQL})=?")
-            args.append(g[0])
-            titulo_h = f"Equipos únicos: {g[1].lower()}"
-        h = ""
-    if h:
-        for hid, titulo, _, _, w in hallazgos_def(cfg):
-            if hid == h:
-                where.append(f"({where_hallazgo(hid, w)})")
-                titulo_h = titulo
-    if falta in ("ad", "vcenter", "s1", "patch", "nagios", "veeam"):
-        where.append(f"en_{falta}=0")
-    if parq in ("1", "0"):
-        where.append(f"parque={int(parq)}")
-    if dom == "en":
-        where.append("en_dominio=1")
-    elif dom == "fuera":
-        where.append("en_dominio=0")
-    elif dom:
-        where.append("COALESCE(dominio,'Sin dominio')=?")
-        args.append(dom)
+    if hs:   # varios hallazgos = equipos que cumplen cualquiera de ellos
+        conds, titulos, defs = [], [], {d[0]: d for d in hallazgos_def(cfg)}
+        for x in hs:
+            if x.startswith("total-"):
+                g = next((y for y in GRUPOS_TOTAL if y[0] == x[6:]), None)
+                if g:
+                    conds.append(f"({GRUPO_SQL})=?")
+                    args.append(g[0])
+                    titulos.append(f"Equipos únicos: {g[1].lower()}")
+            elif x in defs:
+                conds.append(f"({where_hallazgo(x, defs[x][4])})")
+                titulos.append(defs[x][1])
+        if conds:
+            where.append("(" + " OR ".join(conds) + ")")
+            titulo_h = " · o · ".join(titulos)
+    h = hs[0] if len(hs) == 1 and not hs[0].startswith("total-") else ""   # el orden especial sólo con un hallazgo
+    faltas = [x for x in faltas if x in ("ad", "vcenter", "s1", "patch", "nagios", "veeam")]
+    if faltas:
+        where.append("(" + " OR ".join(f"en_{x}=0" for x in faltas) + ")")
+    parqs = [x for x in parqs if x in ("1", "0")]
+    if len(parqs) == 1:
+        where.append("COALESCE(parque,0)=" + str(int(parqs[0])))
+    if doms:
+        conds = []
+        for d in doms:
+            if d == "en":
+                conds.append("en_dominio=1")
+            elif d == "fuera":
+                conds.append("COALESCE(en_dominio,0)=0")
+            else:
+                conds.append("COALESCE(dominio,'Sin dominio')=?")
+                args.append(d)
+        where.append("(" + " OR ".join(conds) + ")")
     sel = [s for s in ([sof] if isinstance(sof, str) else (sof or [])) if s]
     if sel:   # sistemas elegidos y/o grupos (selección múltiple)
         conds = []
