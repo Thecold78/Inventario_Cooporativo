@@ -75,13 +75,19 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
-        ("so-sin-soporte", "Sistema operativo sin soporte", "Equipos del parque con un sistema que Microsoft ya no actualiza (según la pantalla Soporte de sistemas). Patch Manager no aplica; si además SentinelOne no lo soporta, quedan sin EDR.", "critico",
+        ("so-sin-soporte", "Sistema operativo sin soporte", "Brecha por obsolescencia: equipos del parque con un sistema que Microsoft ya no actualiza (según la pantalla Soporte de sistemas). Patch Manager no aplica ni pide licencia; si tienen el agente, esa licencia es recuperable.", "critico",
          "parque=1 AND soporte='Sin soporte'"),
         ("so-por-vencer", "Soporte del sistema por vencer", "Equipos del parque cuyo sistema pierde el soporte de Microsoft en los próximos meses (dias_soporte_por_vencer).", "advertencia",
          "parque=1 AND soporte='Por vencer'"),
         ("so-sin-definir", "Sistemas sin fin de soporte definido", "Equipos con un sistema operativo que todavía no se clasificó en la pantalla Soporte de sistemas.", "info",
          "soporte='Sin definir'"),
-        ("s1-no-compatible", "SentinelOne no compatible con el sistema", "Equipos sin SentinelOne porque su sistema no está soportado por SentinelOne: no son brecha de EDR ni piden licencia; la brecha es el sistema.", "info",
+        ("lic-recuperable-patch", "Licencia de Patch Manager recuperable (sistema sin soporte o no compatible)", "Tienen el agente de Patch Manager pero su sistema ya no recibe actualizaciones de Microsoft o está marcado como no soportado por Patch Manager: esa licencia se puede liberar.", "advertencia",
+         "en_patch=1 AND COALESCE(sin_parcheo,0)=1"),
+        ("lic-recuperable-s1", "Licencia de SentinelOne recuperable (sistema no compatible)", "Tienen el agente de SentinelOne pero su sistema está marcado como no soportado por SentinelOne: esa licencia se puede liberar.", "advertencia",
+         "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado' AND COALESCE(s1_no_compat,0)=1"),
+        ("patch-no-compatible", "Patch Manager no compatible con el sistema", "Equipos sin Patch Manager porque su sistema está marcado como no soportado por Patch Manager: no piden licencia de parches; la brecha es el sistema.", "info",
+         "parches='No compatible'"),
+        ("s1-no-compatible", "SentinelOne no compatible con el sistema", "Equipos sin SentinelOne porque su sistema no está soportado por SentinelOne: no piden licencia de EDR; la brecha es la obsolescencia del sistema.", "info",
          "edr='No compatible'"),
         ("con-accion", "Con acción pendiente", "Equipos con una acción registrada que todavía no se hizo (mover de OU, quitar agente, dar de baja...). Ver la pantalla Acciones.", "info",
          "EXISTS (SELECT 1 FROM acciones a WHERE a.clave=equipos.clave AND a.estado='Pendiente')"),
@@ -246,13 +252,19 @@ def fmt(iso_txt):
 LINUX = "COALESCE(so_familia,'') LIKE 'Linux%'"
 WINDOWS = "COALESCE(so_familia,'') LIKE 'Windows%'"
 # Equipos que no necesitan licencia por el soporte del sistema (pantalla Soporte de sistemas)
-NECESITA = {"SentinelOne": "COALESCE(edr,'') != 'No compatible'", "Patch Manager": "COALESCE(parches,'') != 'Sin actualizaciones'"}
+NECESITA = {"SentinelOne": "COALESCE(s1_no_compat,0)=0", "Patch Manager": "COALESCE(sin_parcheo,0)=0"}
+AGENTE_LIC = {"SentinelOne": "en_s1=1 AND COALESCE(edr,'') != 'Desinstalado'", "Patch Manager": "en_patch=1"}
+
+
+def recuperable(herr):
+    """Agente instalado que no hace falta: equipo fuera del parque, o sistema que no lo necesita (sin soporte / no compatible)."""
+    return f"({AGENTE_LIC[herr]} AND (COALESCE(parque,0)=0 OR NOT ({NECESITA[herr]})))"
 LICENCIAS = [
     # id, herramienta, qué cuenta, universo a cubrir, cubierto hoy, contemplado en la licencia actual
     ("s1", "SentinelOne", "Windows (estaciones y servidores)",
-     "parque=1 AND " + WINDOWS + " AND " + "COALESCE(edr,'') != 'No compatible'", "en_s1=1 AND edr != 'Desinstalado'", True),
+     "parque=1 AND " + WINDOWS + " AND COALESCE(s1_no_compat,0)=0", "en_s1=1 AND edr != 'Desinstalado'", True),
     ("patch", "Patch Manager", "Windows (estaciones y servidores)",
-     "parque=1 AND " + WINDOWS + " AND " + "COALESCE(parches,'') != 'Sin actualizaciones'", "en_patch=1", True),
+     "parque=1 AND " + WINDOWS + " AND COALESCE(sin_parcheo,0)=0", "en_patch=1", True),
     ("s1-linux", "SentinelOne", "Linux (hoy no contemplado)",
      "parque=1 AND " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", False),
     ("patch-linux", "Patch Manager", "Linux (hoy no contemplado)",
@@ -269,12 +281,14 @@ def conciliacion(con, cfg):
         filas = con.execute("SELECT COUNT(*) FROM registros WHERE fuente=?", (fuente,)).fetchone()[0]
         unicos = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente=?", (fuente,)).fetchone()[0]
         desinst = "edr='Desinstalado'" if fuente == "s1" else "0"
+        nosop = NECESITA[nombre]
         grupos = dict(con.execute(f"""
             SELECT CASE WHEN COALESCE(obsoleto,0)=1 THEN 'reinst'
                         WHEN COALESCE(baja,0)=1 THEN 'baja'
                         WHEN {desinst} THEN 'desinst'
                         WHEN COALESCE(sin_uso,0)=1 THEN 'sinuso'
                         WHEN COALESCE(parque,0)=0 THEN 'inactivo'
+                        WHEN NOT ({nosop}) THEN 'nosop'
                         WHEN {WINDOWS} THEN 'win'
                         WHEN {LINUX} THEN 'linux'
                         ELSE 'otro' END AS g, COUNT(*)
@@ -286,6 +300,8 @@ def conciliacion(con, cfg):
             ("menos", "Agente desinstalado", g("desinst"), "/equipos?h=sin-edr") if fuente == "s1" else None,
             ("menos", "Declarados dados de baja", g("baja"), "/equipos?h=baja-sigue"),
             ("menos", "En OU sin asignar (en stock)", g("sinuso"), "/equipos?h=sin-asignar-agente"),
+            ("menos", ("SentinelOne no soporta el sistema" if fuente == "s1" else "Sistema sin soporte de Microsoft o no soportado por Patch Manager")
+             + " · licencia recuperable", g("nosop"), f"/equipos?h=lic-recuperable-{fuente}"),
             ("menos", "Appliance / sistema sin licencia", g("otro"), None),
         ]
         out.append({"fuente": fuente, "app": nombre, "filas": filas, "unicos": unicos, "repetidas": filas - unicos,
@@ -329,7 +345,7 @@ def licencias_contratadas(con, cfg=None):
             equipos_ag = q(f"SELECT COUNT(DISTINCT r.clave) {base}")
             necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {CAT_TIPO[tipo]} AND {NECESITA[herr]}")
             linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {CAT_TIPO[tipo]}")
-            recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {AGENTE[herr]} AND {CAT_TIPO[tipo]} AND COALESCE(parque,0)=0")
+            recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {recuperable(herr)} AND {CAT_TIPO[tipo]}")
             contratadas, consola = c.get("contratadas"), c.get("en_uso_consola")
             f = {"id": c["id"], "producto": c["producto"], "herr": herr, "tipo": tipo, "contratadas": contratadas, "consola": consola,
                  "instalados": instalados, "equipos_ag": equipos_ag, "repetidos": instalados - equipos_ag,
@@ -374,8 +390,9 @@ def filtro_lic(lid, que):
     """que: cubrir | hoy | faltan | fuera (licencias en uso fuera del parque)."""
     for i, _, _, univ, cub, _ in LICENCIAS:
         if i == lid:
+            herr = "SentinelOne" if i.startswith("s1") else "Patch Manager"
             return {"cubrir": univ, "hoy": f"({univ}) AND {cub}", "faltan": f"({univ}) AND NOT ({cub})",
-                    "fuera": f"parque=0 AND {cub}"}[que]
+                    "fuera": f"({cub}) AND (parque=0 OR NOT ({NECESITA[herr]}))"}[que]
     return None
 
 
@@ -423,7 +440,7 @@ def parque(con, cfg):
     for lid, herr, cuenta, univ, cub, contemplado in LICENCIAS:
         a = q(f"SELECT COUNT(*) FROM equipos WHERE {univ}")
         h = q(f"SELECT COUNT(*) FROM equipos WHERE ({univ}) AND {cub}")
-        fu = q(f"SELECT COUNT(*) FROM equipos WHERE parque=0 AND {cub}") if contemplado else None
+        fu = q(f"SELECT COUNT(*) FROM equipos WHERE ({cub}) AND (parque=0 OR NOT ({NECESITA[herr]}))") if contemplado else None
         lic.append({"id": lid, "herr": herr, "cuenta": cuenta, "cubrir": a, "hoy": h, "faltan": a - h,
                     "fuera": fu, "contemplado": contemplado})
     return k, fuera_por, por_so, lic
@@ -471,7 +488,7 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
         w = filtro_lic(lic, que)
         if w:
             where.append(f"({w})")
-            nombres = {"cubrir": "a cubrir", "hoy": "cubiertos hoy", "faltan": "sin licencia", "fuera": "en uso fuera del parque"}
+            nombres = {"cubrir": "a cubrir", "hoy": "cubiertos hoy", "faltan": "sin licencia", "fuera": "licencias recuperables"}
             d = {i: f"{n} · {c}" for i, n, c, *_ in LICENCIAS}
             titulo_h = f"{d[lic]}: {nombres[que]}"
     orden = "(faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave"

@@ -109,7 +109,7 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "so_grupo", "soporte", "soporte_fin", "dias_s1", "dias_patch", "dias_ad"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "so_grupo", "soporte", "soporte_fin", "s1_no_compat", "sin_parcheo", "dias_s1", "dias_patch", "dias_ad"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
@@ -370,7 +370,8 @@ async def guardar_soporte(request: Request):
     try:
         modo = f.get("modo", "fecha")
         fin = "indefinido" if modo == "indefinido" else (None if modo == "sin" else f.get("fin"))
-        sop.guardar(con, f.get("grupo", ""), fin, f.get("s1_no") == "1", f.get("nota", ""), f.get("responsable", ""))
+        sop.guardar(con, f.get("grupo", ""), fin, f.get("s1_no") == "1", f.get("nota", ""), f.get("responsable", ""),
+                    patch_no=f.get("patch_no") == "1")
         imp.recalcular(con)
     finally:
         con.close()

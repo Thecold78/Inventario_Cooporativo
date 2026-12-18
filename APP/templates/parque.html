@@ -76,7 +76,7 @@
   <a class="kpi" href="/cruce"><div class="et">Red (excluidos)<span class="info" data-tip="Equipos que sólo están en Nagios (switches, firewalls, etc.). No llevan licencia de SentinelOne ni de Patch Manager.">i</span></div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
 </div>
 <div class="tarjeta" style="margin-bottom:16px"><h2>Soporte de Microsoft del parque</h2>
-<p class="nota">Según lo definido en <a href="/soporte">Soporte de sistemas</a>. Sin soporte: Patch Manager no aplica y no pide licencia.</p>
+<p class="nota">Según lo definido en <a href="/soporte">Soporte de sistemas</a>. Sin soporte = brecha por obsolescencia del sistema: Patch Manager no aplica ni pide licencia, y si el equipo tiene el agente, la licencia es recuperable (<a href="/equipos?h=lic-recuperable-patch">Patch</a> · <a href="/equipos?h=lic-recuperable-s1">SentinelOne</a>).</p>
 <div class="kpis" style="margin:0">
   <a class="kpi" href="/equipos?parq=1&h="><div class="et">Con soporte</div><div class="v" style="color:var(--ok)">{{ k.soporte['Con soporte'] }}</div></a>
   <a class="kpi" href="/equipos?h=so-por-vencer"><div class="et">Por vencer</div><div class="v" style="color:var(--adv)">{{ k.soporte['Por vencer'] }}</div></a>
@@ -100,7 +100,7 @@
 {% else %}<tr><td colspan="2" class="vacio">Todo el parque está en dominio.</td></tr>{% endfor %}</table></div>
 </div>
 <div class="tarjeta" style="margin-top:16px"><h2>Licencias a cubrir: SentinelOne y Patch Manager</h2>
-<p class="nota">Todo equipo Windows y Linux del parque debe tener EDR y sistema de parcheo; los appliances no llevan licencia ({{ k.nec.otros }}). <b>A cubrir</b>: equipos del parque. <b>Hoy</b>: los que ya tienen el agente. <b>Faltan</b>: licencias a adquirir. <b>Recuperables</b>: agentes en equipos fuera del parque: inactivos o registros viejos de equipos reinstalados.</p>
+<p class="nota">Todo equipo Windows y Linux del parque debe tener EDR y sistema de parcheo; los appliances no llevan licencia ({{ k.nec.otros }}). <b>A cubrir</b>: equipos del parque. <b>Hoy</b>: los que ya tienen el agente. <b>Faltan</b>: licencias a adquirir. <b>Recuperables</b>: agentes que no hacen falta: en equipos fuera del parque (inactivos, registros viejos de reinstalados, en stock) o en equipos cuyo sistema no los necesita (sin soporte de Microsoft para Patch; no compatible para SentinelOne).</p>
 <table><tr><th>Herramienta</th><th>Alcance</th><th class="num">A cubrir</th><th class="num">Hoy</th><th class="num">Faltan</th><th class="num">Recuperables</th></tr>
 {% for l in lic if l.contemplado %}{{ fila(l) }}{% endfor %}
 <tr><td colspan="6" style="padding-top:16px;color:var(--tx2);font-size:12px;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--borde)">Linux · hoy no contemplado en la licencia, a cubrir</td></tr>

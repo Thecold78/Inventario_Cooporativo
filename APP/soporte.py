@@ -8,7 +8,9 @@ oficiales del ciclo de vida de Microsoft (verificadas el 18/12/2026) y se pueden
 Efectos:
 - Fin de soporte vencido -> el sistema ya no recibe actualizaciones: Patch Manager no aplica
   (parches = "Sin actualizaciones": no es brecha ni pide licencia).
-- Marca "SentinelOne no lo soporta" -> EDR = "No compatible": no es brecha ni pide licencia.
+- Marca "SentinelOne no lo soporta" -> EDR = "No compatible": no pide licencia de EDR.
+- Marca "Patch Manager no lo soporta" -> Parches = "No compatible": no pide licencia de parches.
+- En los dos casos, si el equipo tiene el agente instalado, esa licencia es recuperable.
 """
 import re
 from datetime import date, datetime, timedelta
@@ -50,6 +52,7 @@ CREATE TABLE IF NOT EXISTS soporte_so (
     grupo TEXT PRIMARY KEY,       -- sistema operativo agrupado (ej. Windows Server 2016)
     fin TEXT,                     -- aaaa-mm-dd, 'indefinido' o NULL (sin definir)
     s1_no INTEGER DEFAULT 0,      -- 1 = SentinelOne no lo soporta
+    patch_no INTEGER DEFAULT 0,   -- 1 = Patch Manager no lo soporta
     nota TEXT,
     origen TEXT,                  -- 'precargado' o 'usuario'
     actualizado TEXT,
@@ -60,6 +63,8 @@ CREATE TABLE IF NOT EXISTS soporte_so (
 
 def preparar(con):
     con.executescript(ESQUEMA)
+    if "patch_no" not in {r[1] for r in con.execute("PRAGMA table_info(soporte_so)")}:   # base de la versión 0.20
+        con.execute("ALTER TABLE soporte_so ADD COLUMN patch_no INTEGER DEFAULT 0")
 
 
 def grupo(so, familia, version=None):
@@ -118,15 +123,15 @@ def estado(fila, cfg, hoy=None):
     return "Con soporte", fila["fin"]
 
 
-def guardar(con, grupo_, fin, s1_no, nota="", responsable=""):
+def guardar(con, grupo_, fin, s1_no, nota="", responsable="", patch_no=False):
     preparar(con)
     fin = (fin or "").strip()
     if fin and fin != "indefinido":
         date.fromisoformat(fin)
-    con.execute("""INSERT INTO soporte_so (grupo, fin, s1_no, nota, origen, actualizado, responsable) VALUES (?,?,?,?,?,?,?)
-                   ON CONFLICT(grupo) DO UPDATE SET fin=excluded.fin, s1_no=excluded.s1_no, nota=excluded.nota,
-                   origen='usuario', actualizado=excluded.actualizado, responsable=excluded.responsable""",
-                (grupo_, fin or None, int(bool(s1_no)), (nota or "").strip() or None, "usuario",
+    con.execute("""INSERT INTO soporte_so (grupo, fin, s1_no, patch_no, nota, origen, actualizado, responsable) VALUES (?,?,?,?,?,?,?,?)
+                   ON CONFLICT(grupo) DO UPDATE SET fin=excluded.fin, s1_no=excluded.s1_no, patch_no=excluded.patch_no,
+                   nota=excluded.nota, origen='usuario', actualizado=excluded.actualizado, responsable=excluded.responsable""",
+                (grupo_, fin or None, int(bool(s1_no)), int(bool(patch_no)), (nota or "").strip() or None, "usuario",
                  datetime.now().strftime("%Y-%m-%d %H:%M"), (responsable or "").strip() or None))
     con.commit()
 

@@ -232,7 +232,7 @@ except ImportError:
 check(q("SELECT dominio FROM equipos WHERE clave='FISDEMO1'") == "DEMO", "dominio desde la OU de AD")
 check(q("SELECT en_dominio FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION es fuera de dominio")
 check(q("SELECT fuera_inventario FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION no es fuera de inventario")
-check(q("SELECT parque FROM equipos WHERE clave='FACDEMO01'") == 1 and q("SELECT faltantes FROM equipos WHERE clave='FACDEMO01'") in (None, ""), "FACTURACION en parque, cubierto con S1 + Patch")
+check(q("SELECT parque FROM equipos WHERE clave='FACDEMO01'") == 1 and not any(c in (q("SELECT faltantes FROM equipos WHERE clave='FACDEMO01'") or "") for c in ("EDR", "Parches")), "FACTURACION en parque, cubierto con S1 + Patch")
 check(q("SELECT dominio FROM equipos WHERE clave='PC-INVITADO-01'") == "WORKGROUP", "workgroup")
 check(q("SELECT parque FROM equipos WHERE clave='SWCORE01'") == 0, "red fuera del parque")
 check(q("SELECT so_familia FROM equipos WHERE clave='SRVDEMO05'") == "Linux Red Hat", "familia Linux")
@@ -517,7 +517,21 @@ k1 = views.parque(con, cfg)[0]["nec"]
 check(k1["patch_no_necesitan"] > 0 and k1["patch_necesarias"] == k1["total"] - k1["patch_no_necesitan"], "licencias de Patch: descuentan los sistemas sin soporte")
 check(k1["patch_faltan"] == k1["patch_necesarias"] - k1["patch_hoy"] and k1["patch_faltan"] >= 0, "licencias de Patch: faltan = necesarias - hoy")
 lp = [x for x in views.parque(con, cfg)[3] if x["id"] == "patch"][0]
-check(lp["cubrir"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Windows%' AND parches<>'Sin actualizaciones'"), "tabla 'Licencias a cubrir' consistente con el recuadro")
+check(lp["cubrir"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Windows%' AND COALESCE(sin_parcheo,0)=0"), "tabla 'Licencias a cubrir' consistente con el recuadro")
+# brecha por obsolescencia y licencias recuperables por sistema
+check(Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND soporte='Sin soporte' AND (faltantes IS NULL OR faltantes NOT LIKE '%SO sin soporte%') AND categoria IN ('Servidor','Estación') AND COALESCE(vm_estado,'')<>'Apagada'") == 0,
+      "sin soporte = brecha por obsolescencia ('SO sin soporte')")
+rec_patch = Qs("SELECT COUNT(*) FROM equipos WHERE en_patch=1 AND sin_parcheo=1")
+check(rec_patch > 0, "hay Windows 10 con Patch Manager: licencias recuperables")
+_hr = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
+check(_hr["lic-recuperable-patch"] == rec_patch, "hallazgo de licencia recuperable de Patch")
+check(lp["fuera"] == Qs("SELECT COUNT(*) FROM equipos WHERE en_patch=1 AND (parque=0 OR sin_parcheo=1)"), "recuperables de Patch = fuera del parque + sistema sin soporte")
+check(views.listar_equipos(con, cfg, lic="patch", que="fuera")[0] == lp["fuera"], "el link de recuperables lista la misma cantidad")
+_cc = [c for c in views.conciliacion(con, cfg) if c["fuente"] == "patch"][0]
+check(_cc["cuadra"] and any("licencia recuperable" in p_[1] and p_[2] == Qs("SELECT COUNT(*) FROM equipos WHERE en_patch=1 AND parque=1 AND sin_parcheo=1 AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0 AND COALESCE(sin_uso,0)=0") for p_ in _cc["pasos"]),
+      "¿cómo se llega?: paso de licencias recuperables por sistema sin soporte, y cuadra")
+_lcp = [f for f in views.licencias_contratadas(con, cfg)[0] if f["herr"] == "Patch Manager"]
+check(sum(f["recuperables"] for f in _lcp if f["tipo"] != "Todos") in (0, lp["fuera"]) or any(f["recuperables"] == lp["fuera"] for f in _lcp), "licencias contratadas: recuperables incluyen las de sistemas sin soporte")
 # marcar un sistema como no soportado por SentinelOne
 n_s1_falta = Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND edr='Falta'")
 soporte.guardar(con, "Windows 10", "2025-10-14", True, "prueba", "test")
@@ -525,10 +539,23 @@ importar.recalcular(con)
 check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND edr='Falta'") == 0
       and Qs("SELECT COUNT(*) FROM equipos WHERE edr='No compatible'") == n_s1_falta, "SentinelOne no lo soporta: EDR 'No compatible'")
 check({x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["s1-no-compatible"] == n_s1_falta, "hallazgo SentinelOne no compatible")
+rec_s1 = Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND en_s1=1 AND edr<>'Desinstalado'")
+check(rec_s1 > 0 and {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["lic-recuperable-s1"] == rec_s1, "SentinelOne instalado en sistema no compatible: licencia recuperable")
 k2 = views.parque(con, cfg)[0]["nec"]
-check(k2["s1_no_necesitan"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND edr='No compatible'"), "licencias de SentinelOne: descuentan los no compatibles")
+check(k2["s1_no_necesitan"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND s1_no_compat=1 AND (so_familia LIKE 'Windows%' OR so_familia LIKE 'Linux%')"), "licencias de SentinelOne: descuentan los no compatibles (con o sin agente)")
+check(k2["s1_faltan"] == k2["s1_necesarias"] - k2["s1_hoy"], "licencias de SentinelOne: faltan = necesarias - hoy")
 lc = views.licencias_contratadas(con, cfg)[0]
 check(all(f["necesarias"] <= k2["windows"] for f in lc), "licencias contratadas: necesarias sin los que no las necesitan")
+# "no lo soporta" también para Patch Manager
+soporte.guardar(con, "Windows Server 2019", "2029-01-09", False, "", "test", patch_no=True)
+importar.recalcular(con)
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows Server 2019' AND parches='Falta'") == 0
+      and Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows Server 2019' AND sin_parcheo<>1") == 0, "Patch Manager no lo soporta: sin parcheo, no pide licencia")
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows Server 2019' AND soporte='Con soporte' AND faltantes LIKE '%SO sin soporte%'") == 0, "no soportado por Patch con soporte de Microsoft: no es obsolescencia")
+_hp = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
+check(_hp["lic-recuperable-patch"] == Qs("SELECT COUNT(*) FROM equipos WHERE en_patch=1 AND sin_parcheo=1"), "recuperables de Patch incluyen los no soportados por Patch")
+soporte.guardar(con, "Windows Server 2019", "2029-01-09", False, "", "test", patch_no=False)
+importar.recalcular(con)
 # definir un sistema desconocido e indefinido
 soporte.guardar(con, "Linux Red Hat", "indefinido", False, "", "test")
 importar.recalcular(con)
@@ -545,8 +572,8 @@ try:
     cli = TestClient(main.app)
     for ruta in ("/soporte", "/equipos?sog=Windows%2010", "/parque", "/", "/equipos.csv?h=so-sin-soporte"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
-    r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01"}, follow_redirects=False)
-    check(r.status_code == 303 and soporte.tabla(con)["VMware ESXi"]["fin"] == "2020-01-01", "guardar desde la pantalla")
+    r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01", "patch_no": "1"}, follow_redirects=False)
+    check(r.status_code == 303 and soporte.tabla(con)["VMware ESXi"]["fin"] == "2020-01-01" and soporte.tabla(con)["VMware ESXi"]["patch_no"] == 1, "guardar desde la pantalla (con Patch no lo soporta)")
     check("soporte_fin" in cli.get("/equipos.csv").text.splitlines()[0], "CSV con las columnas de soporte")
 except ImportError:
     pass

@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.20.0"
+VERSION = "0.21.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -108,7 +108,9 @@ CREATE TABLE IF NOT EXISTS equipos (
     ultimo_usuario TEXT,          -- último usuario que inició sesión (SentinelOne; si no, Patch Manager)
     so_grupo TEXT,                -- sistema operativo agrupado para el soporte (ej. Windows Server 2016)
     soporte TEXT,                 -- Con soporte, Por vencer, Sin soporte, Sin definir
-    soporte_fin TEXT              -- fecha de fin de soporte (aaaa-mm-dd) si se definió
+    soporte_fin TEXT,             -- fecha de fin de soporte (aaaa-mm-dd) si se definió
+    s1_no_compat INTEGER,         -- 1 = SentinelOne no soporta su sistema (no pide licencia; si tiene agente, es recuperable)
+    sin_parcheo INTEGER           -- 1 = sistema sin soporte de Microsoft (Patch no pide licencia; si tiene agente, es recuperable)
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -129,7 +131,8 @@ NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "I
                    ("vm_encendido", "TEXT"), ("a_cubrir", "TEXT"),
                    ("excluidos", "TEXT"), ("baja", "INTEGER"), ("hostname", "TEXT"), ("vm_nombre", "TEXT"),
                    ("ou", "TEXT"), ("sin_uso", "INTEGER"), ("ultimo_usuario", "TEXT"),
-                   ("so_grupo", "TEXT"), ("soporte", "TEXT"), ("soporte_fin", "TEXT")]
+                   ("so_grupo", "TEXT"), ("soporte", "TEXT"), ("soporte_fin", "TEXT"),
+                   ("s1_no_compat", "INTEGER"), ("sin_parcheo", "INTEGER")]
 COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 
