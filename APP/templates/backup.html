@@ -90,12 +90,17 @@
 </details>
 
 <h2 style="margin:22px 0 10px">Por job</h2>
+<p class="nota">Clic en un job para ver sobre qué VMs se ejecuta (según el reporte Protected VMs), con su estado y la antigüedad del último punto.</p>
 <div class="tabla-wrap" style="max-height:420px"><table>
 <tr><th>Job</th><th class="c">VMs</th><th class="c">OK</th><th class="c">Con problema</th><th>Punto más viejo</th><th>Historia (Job History)</th></tr>
-{% for j in b.jobs %}<tr><td><b>{{ j.job }}</b></td><td class="c">{{ j.vms if j.vms is not none else '—' }}</td><td class="c">{{ j.ok if j.ok is not none else '—' }}</td>
+{% for j in b.jobs %}<tr class="job-fila" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden;this.classList.toggle('abierto')" data-tip="Clic para ver las VMs de este job"><td><span class="flecha">▸</span> <b>{{ j.job }}</b></td><td class="c">{{ j.vms if j.vms is not none else '—' }}</td><td class="c">{{ j.ok if j.ok is not none else '—' }}</td>
 <td class="c">{% if j.prob %}<span class="chip prob">{{ j.prob }}</span>{% elif j.prob is none %}—{% else %}0{% endif %}</td>
 <td>{{ edad(j.peor) if j.peor is not none else '—' }}</td>
 <td>{% if j.h_sesiones %}{{ j.h_pct }}% OK en {{ j.h_sesiones }} sesiones · última {{ j.h_ultima|fecha }} <span class="chip {{ 'ok' if j.h_estado == 'OK' else 'prob' }}">{{ j.h_estado }}</span>{% else %}<span style="color:var(--tx3)">sin historia</span>{% endif %}</td></tr>
+<tr class="job-vms" hidden><td colspan="6"><div class="job-vms-lista">
+{% for d in b.jobs_vms[j.job] %}<a href="/equipo/{{ d.clave|urlencode }}" class="job-vm" data-tip="{{ d.vm_nombre or d.clave }} · {{ d.so or 'sin sistema informado' }}{% if d.ult %} · último punto {{ d.ult|fecha }}{% endif %}"><span class="chip {{ 'ok' if d.backup == 'OK' else ('falta' if d.backup == 'Falta' else ('na' if d.backup == 'Excluido' else 'prob')) }}">{{ '✔' if d.backup == 'OK' else ('✘' if d.backup == 'Falta' else '!') }}</span> <b>{{ d.clave }}</b>{% if d.apagada %} <span class="tag apag">⏻</span>{% endif %}{% if not d.exigido %} <span class="tag" data-tip="No es servidor: no se le exige backup">PC</span>{% endif %} <small>{{ edad(d.horas) if d.horas is not none else 'sin punto' }}</small></a>
+{% else %}<span style="color:var(--tx3)">El reporte Protected VMs no informa VMs para este job (solo figura en Job History).</span>{% endfor %}
+</div></td></tr>
 {% else %}<tr><td colspan="6" class="vacio">No hay jobs en la bajada.</td></tr>{% endfor %}
 </table></div>
 

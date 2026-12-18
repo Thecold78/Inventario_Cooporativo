@@ -344,9 +344,10 @@ def resumen(con, cfg):
 
     # por job (según Protected VMs)
     jobs = {}
-    for d in filas:
-        for j in d["jobs"] or (["(sin job)"] if d["backup"] in ("Falta",) else []):
-            x = jobs.setdefault(j, {"job": j, "vms": 0, "ok": 0, "prob": 0, "peor": None})
+    for d in filas_ap:   # todas las VMs que respalda cada job (también apagadas o que no son servidores)
+        for j in d["jobs"] or (["(sin job)"] if d["backup"] in ("Falta",) and d["exigido"] and not d["apagada"] else []):
+            x = jobs.setdefault(j, {"job": j, "vms": 0, "ok": 0, "prob": 0, "peor": None, "lista": []})
+            x["lista"].append(d)
             x["vms"] += 1
             if d["backup"] == "OK":
                 x["ok"] += 1
@@ -367,7 +368,7 @@ def resumen(con, cfg):
             x.update({"h_sesiones": h["sesiones"], "h_pct": round(100 * h["ok"] / h["sesiones"]), "h_ultima": h["ultima"], "h_estado": h["ultimo_estado"]})
     for j, h in hist_jobs.items():   # jobs que están en la historia pero no en Protected VMs
         if j not in jobs:
-            jobs[j] = {"job": j, "vms": None, "ok": None, "prob": None, "peor": None, "h_sesiones": h["sesiones"],
+            jobs[j] = {"job": j, "vms": None, "ok": None, "prob": None, "peor": None, "lista": [], "h_sesiones": h["sesiones"],
                        "h_pct": round(100 * h["ok"] / h["sesiones"]), "h_ultima": h["ultima"], "h_estado": h["ultimo_estado"]}
 
     # tendencia: % de VMs con backup OK por día (sesiones reales si hay; si no, fotos propias)
@@ -421,6 +422,7 @@ def resumen(con, cfg):
     return {"filas": filas, "problemas": problemas, "estados": estados, "rangos": rangos, "total": len(evaluables),
             "pct_ok": round(100 * rangos["ok"] / max(1, len(evaluables) - rangos["agente"])),
             "jobs": sorted(jobs.values(), key=lambda x: (-(x["prob"] or 0), x["job"])),
+            "jobs_vms": {j["job"]: sorted(j["lista"], key=lambda d: (d["backup"] == "OK", d["clave"])) for j in jobs.values()},
             "tendencia": tendencia, "origen_tendencia": origen, "proxies": proxies, "fuentes": fuentes,
             "foto_fecha": foto_fecha.strftime("%d/%m/%Y %H:%M") if imp else None,
             "rpo": rpo, "critico": critico, "seguidas": seguidas,

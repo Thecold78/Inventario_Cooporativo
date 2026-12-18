@@ -477,6 +477,9 @@ check(r1["tendencia"][-1]["fallo"] == 1 and r1["tendencia"][0]["fallo"] == 0, "t
 mala = [d for d in r1["filas"] if d["racha"] >= 4]
 check(len(mala) == 1 and mala[0]["falla_seguido"] and mala[0] in r1["problemas"], "falla seguido: 4 días sin OK, primera en la lista a revisar")
 jh = [j for j in r1["jobs"] if j["job"] == "JOB_DEMO_Backup_copy"][0]
+_jb = [j for j in r1["jobs"] if j["job"] == "JOB_DEMO_Backup"][0]
+check(len(r1["jobs_vms"]["JOB_DEMO_Backup"]) == _jb["vms"] and _jb["vms"] == con.execute("SELECT COUNT(*) FROM registros WHERE fuente='veeam' AND detalle LIKE '%JOB_DEMO_Backup (%'").fetchone()[0],
+      "Por job: lista de VMs del job = las que informa Protected VMs")
 check(jh["h_sesiones"] == 10 and jh["h_estado"] == "Advertencia", "por job: historia de Job History")
 # la pantalla Importar abre con los reportes de historia en raw (antes daba Internal Server Error)
 try:

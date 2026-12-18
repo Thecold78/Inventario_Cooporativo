@@ -260,3 +260,13 @@ tr.recien td{background:color-mix(in srgb, var(--ok) 12%, transparent)}
 .barra-pend[hidden]{display:none}
 .sop-estados{display:flex;gap:6px;flex-wrap:wrap}
 .sop-estados .btn.activo{border-color:var(--acento);color:var(--acento)}
+
+/* Backup: VMs de cada job */
+tr.job-fila{cursor:pointer}
+tr.job-fila .flecha{display:inline-block;color:var(--tx3);transition:transform .15s}
+tr.job-fila.abierto .flecha{transform:rotate(90deg)}
+tr.job-vms td{background:var(--sup2)}
+.job-vms-lista{display:flex;flex-wrap:wrap;gap:6px 14px;padding:4px 0}
+.job-vm{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tx);text-decoration:none;padding:3px 6px;border-radius:6px}
+.job-vm:hover{background:var(--sup)}
+.job-vm small{color:var(--tx3)}
