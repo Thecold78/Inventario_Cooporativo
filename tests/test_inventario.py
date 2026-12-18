@@ -436,9 +436,9 @@ cfg_txt["backup_proxies"] = [proxy]
 (T / "config.json").write_text(json.dumps(cfg_txt), encoding="utf-8")
 importar.recalcular(con)
 check(con.execute("SELECT backup FROM equipos WHERE clave=?", (proxy,)).fetchone()[0] == "Por agente (sin datos)", "proxy sin datos del agente: no es brecha")
-_c = {"backup_proxies": ["^MGCHBACKUP0?[1-8]$"]}
-check([backup.es_proxy(x, _c) for x in ("MGCHBACKUP1", "MGCHBACKUP2", "MGCHBACKUP05", "MGCHBACKUP8", "mgchbackup3")] == [True] * 5, "regla de proxies: del 1 al 8")
-check(not any(backup.es_proxy(x, _c) for x in ("MGCHBACKUP", "MGCHBACKUP365", "MGCHBACKUP9", "MGCHBACKUP10")), "regla de proxies: MGCHBACKUP y MGCHBACKUP365 no son proxies")
+_c = {"backup_proxies": ["^MGCHBACKUP(0?[1-8])?$"]}
+check([backup.es_proxy(x, _c) for x in ("MGCHBACKUP", "MGCHBACKUP1", "MGCHBACKUP2", "MGCHBACKUP05", "MGCHBACKUP8", "mgchbackup3")] == [True] * 6, "regla de proxies: MGCHBACKUP y del 1 al 8")
+check(not any(backup.es_proxy(x, _c) for x in ("MGCHBACKUP365", "MGCHBACKUP9", "MGCHBACKUP10", "MGCHBACKUPX")), "regla de proxies: MGCHBACKUP365 no es proxy")
 check("Backup" not in (con.execute("SELECT faltantes FROM equipos WHERE clave=?", (proxy,)).fetchone()[0] or ""), "proxy: el backup no figura como faltante")
 con.close()
 # reportes de historia vacíos (como el primero real): no rompen, avisan y no borran nada

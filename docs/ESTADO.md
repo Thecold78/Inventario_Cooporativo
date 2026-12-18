@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.18.1 (18/12/2026)
+## Versión actual: 0.18.2 (18/12/2026)
+- 0.18.2: MGCHBACKUP también es proxy de backup (con agente); solo MGCHBACKUP365 queda fuera de la regla.
 - 0.18.1: proxies de backup = MGCHBACKUP1 a MGCHBACKUP8 (`backup_proxies` acepta nombres, prefijos o expresiones regulares); MGCHBACKUP y MGCHBACKUP365 se evalúan como cualquier VM. El estado del agente se toma del reporte del agente o de Workload Protection History (los jobs "Windows Agent Backup" de Backup & Replication).
 - 0.18.0: **VMs apagadas fuera de los números de backup, en toda la aplicación**: ya no se les exige backup (`controles_vm_apagada` pasa a vacío), así que no cuentan como "sin backup" en el Resumen, la cobertura, los hallazgos, las brechas de Equipos ni el módulo Backup. En la pantalla Backup se agrupan aparte ("VMs apagadas o suspendidas", con último encendido y estado en Veeam) y hay un hallazgo informativo "VMs apagadas sin backup". Las fotos de historia guardan solo las encendidas. "Fallas seguidas" se muestra desde 2. Al abrir una versión nueva o al cambiar config.json, la aplicación recalcula sola con los datos ya importados (no hace falta reimportar para que se apliquen reglas nuevas).
 - 0.17.1: corrige el error de la pantalla Importar (Internal Server Error) cuando en raw hay reportes de historia de Veeam ONE.

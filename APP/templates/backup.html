@@ -84,7 +84,7 @@
 </table></div>
 
 <h2 id="proxies" style="margin:22px 0 10px">Proxies de backup (Veeam Agent)</h2>
-<p class="nota">Proxies de backup (MGCHBACKUP1 a MGCHBACKUP8; regla <code>backup_proxies</code> en config.json: {{ cfg_proxies }}): se respaldan con un job Windows Agent Backup sólo una unidad (ej. B:). Vale la última sesión del agente, del reporte Agent Backup Job and Policy History o de Workload Protection History.</p>
+<p class="nota">Proxies de backup (MGCHBACKUP y MGCHBACKUP1 a MGCHBACKUP8; regla <code>backup_proxies</code> en config.json: {{ cfg_proxies }}): se respaldan con un job Windows Agent Backup sólo una unidad (ej. B:). Vale la última sesión del agente, del reporte Agent Backup Job and Policy History o de Workload Protection History.</p>
 <div class="tabla-wrap"><table><tr><th>Equipo</th><th>Estado del control</th><th>Última sesión del agente</th></tr>
 {% for x in b.proxies %}<tr><td><a href="/equipo/{{ x.clave|urlencode }}"><b>{{ x.clave }}</b></a></td><td><span class="chip {{ 'ok' if x.backup == 'OK' else ('na' if x.backup in ('Por agente (sin datos)','No evaluado') else 'prob') }}">{{ x.backup }}</span></td>
 <td>{% if x.agente_estado %}<span class="chip {{ 'ok' if x.agente_estado == 'OK' else 'prob' }}">{{ x.agente_estado }}</span> {{ x.agente_inicio|fecha }}{% else %}<span style="color:var(--tx3)">sin datos del agente</span>{% endif %}</td></tr>

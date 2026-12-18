@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.18.1"
+VERSION = "0.18.2"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -33,7 +33,7 @@ CONFIG_DEFECTO = {
     "backup_rpo_horas": 24,
     "backup_rpo_critico_horas": 48,
     "backup_fallas_seguidas": 3,
-    "backup_proxies": ["^MGCHBACKUP0?[1-8]$"],
+    "backup_proxies": ["^MGCHBACKUP(0?[1-8])?$"],
     "dias_historial_backup": 120,
     "excluir_plantillas_vcenter": True,
 }
