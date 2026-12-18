@@ -10,7 +10,7 @@ Si hay dos de la misma aplicación, usa el más reciente.
 
 | Archivo en raw (nombre habitual) | Aplicación | Reporte / origen | Formato | Qué aporta |
 |---|---|---|---|---|
-| Active_Directory.csv | Active Directory (dominio VITAL) | Listado de cuentas de equipo (a confirmar: script PowerShell o consola) | CSV | Equipos del dominio, OU, sistema, último inicio de sesión, habilitado |
+| Active_Directory.csv | Active Directory (dominio VITAL) | Script PowerShell `Get-ADComputer` (ver detalle) | CSV UTF-8 | Equipos del dominio, OU, sistema, último inicio de sesión, habilitado |
 | Vcenter.csv | VMware vCenter | Exportación de VMs (a confirmar: RVTools o exportación de la consola) | CSV | VMs, estado de encendido, nombre DNS, UUID, último encendido |
 | SentinelOne.csv | SentinelOne (consola web) | Sentinels / Endpoints → exportar | CSV | Agentes EDR, último contacto, último usuario, serie, estado |
 | PatchManager.csv | ManageEngine Patch Manager Plus | Listado de agentes o reporte de estado de parches (acepta los dos) | CSV (también separado por tabulaciones) | Agentes de parches, último contacto, parches faltantes |
@@ -26,11 +26,26 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
 ## Detalle por fuente
 
 ### Active Directory
-- Columnas que usa la app: `Name`, `OperatingSystem`, `OperatingSystemVersion`, `LastLogonDate`, `Enabled`, `OU` (o DistinguishedName), `Description`.
-- Firma para reconocerla: Name + OperatingSystem + Enabled.
-- Formato de fecha: d/m/aaaa h:mm.
+- **Cómo se obtiene (confirmado):** script PowerShell en el servidor con módulo de AD:
+  ```powershell
+  Get-ADComputer -Filter * -Properties Description,OperatingSystem,OperatingSystemVersion,LastLogonDate,Enabled,DistinguishedName |
+  Select-Object `
+  Name,
+  Description,
+  OperatingSystem,
+  OperatingSystemVersion,
+  LastLogonDate,
+  Enabled,
+  @{Name="OU";Expression={
+  ($_.DistinguishedName -split ",",2)[1]
+  }} | Export-Csv "D:\Inventario_ Coporatativo\Entrada\Active_Directory.csv" -NoTypeInformation -Encoding UTF8
+  ```
+- La columna `OU` es el DistinguishedName sin el primer tramo (sin `CN=equipo`), por ejemplo `OU=Sin_Asignar,OU=...,DC=...`. La app la convierte en ruta legible.
+- Ojo con la carpeta de salida: el script escribe en `...\Entrada\`; la app lee de `raw\`. Para automatizar, apuntar el Export-Csv a la carpeta `raw` de la app (o copiar el archivo ahí).
+- Columnas que usa la app: `Name`, `OperatingSystem`, `OperatingSystemVersion`, `LastLogonDate`, `Enabled`, `OU`, `Description`.
+- Firma para reconocerla: Name + OperatingSystem + Enabled. Formato de fecha: d/m/aaaa h:mm.
 - Solo trae el dominio VITAL. Los equipos de FACTURACION (fuera de dominio) solo están en SentinelOne y Patch Manager.
-- A confirmar: comando exacto. Ejemplo típico: `Get-ADComputer -Filter * -Properties OperatingSystem,OperatingSystemVersion,LastLogonDate,Enabled,Description,DistinguishedName | Export-Csv Active_Directory.csv -NoTypeInformation -Encoding UTF8`.
+- Automatizable tal cual con una tarea programada de Windows.
 
 ### vCenter
 - Columnas: `VM`, `Powerstate`, `DNS Name`, `SMBIOS UUID`, `Datacenter`, `OS according to the VMware Tools`, `Annotation`, `PowerOn` (fecha aaaa/mm/dd), `Template`, `SRM Placeholder`.
@@ -55,11 +70,19 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
 - Hojas con secciones Protected / Unprotected y filas `Status:`, `Location:`, `Unprotected Time:`; columnas `VM Name`, `Job Name`, `Protection Type`, `Latest Restore Point`, `Available Restore Points`.
 - Acepta etiquetas en inglés o castellano.
 
+### Veeam ONE – reportes de historia (estructura, 18/12/2026)
+- Los tres se exportan a Excel con el mismo esquema: hoja 1 con título, descripción, **Report Parameters** y **Summary**; hoja 2 con **Details** (una fila por sesión).
+- **Workload Protection History**: en Columns se pueden elegir campos. Los que usa la app: Object Name, Platform, Job Name, Job Type, Backup Server, Start Time, Finish Time, Duration, Backup Proxy, Target Name, Data Read GB, Data Transferred GB, Actual Total Backup Size GB, # of Restore Points, **Backup Status**, **Failure Reason**. Summary trae una tabla por día (Date, sesiones, exitosas, con advertencia, fallidas).
+- **Job History**: Summary + Details por sesión de job.
+- **Agent Backup Job and Policy History**: Summary + Details por sesión del agente (proxies MGCHBACKUPxx, unidad B:).
+- **Período:** elegir *Past 30 days* o un rango de 30 días (no "Current week" / "Past week").
+- **Aviso visto en la primera exportación:** "The report data might be outdated for the following backup servers: <servidor de backup>" y los tres reportes salieron **sin datos** (0 sesiones). Significa que Veeam ONE no está recolectando datos de ese servidor de Backup & Replication: revisar las alarmas de Veeam ONE y la conexión con el servidor antes de volver a exportar. El reporte Protected VMs puede estar afectado de la misma manera.
+
 ## Ideas para automatizar (a evaluar con infraestructura)
 
 | Fuente | Vía posible |
 |---|---|
-| Active Directory | Tarea programada de Windows con el comando PowerShell de arriba, guardando en `raw\` |
+| Active Directory | Tarea programada de Windows con el script de arriba, con salida directa a `raw\` |
 | vCenter | PowerCLI (`Get-VM`) o RVTools por línea de comandos, en tarea programada |
 | SentinelOne | API REST de la consola (token de solo lectura) |
 | Patch Manager Plus | API REST de ManageEngine o reporte programado por correo / carpeta |
