@@ -426,6 +426,15 @@ check(r0["rangos"]["ok"] > 0 and r0["rangos"]["sin"] > 0, "backup: hay VMs dentr
 check(r0["apagadas"] and not any(d["apagada"] for d in r0["filas"]) and not any(d["apagada"] for d in r0["problemas"]),
       "pantalla Backup: apagadas agrupadas aparte, fuera de los números")
 check(r0["apagadas_sin"] == 2, "pantalla Backup: mismas apagadas sin backup que el hallazgo")
+_hb = {x["id"]: x["n"] for x in views.hallazgos(con, db.cargar_config())}
+check(_hb["vm-sin-backup"] == sum(1 for d in r0["filas"] if d["backup"] == "Falta"), "hallazgo VMs sin backup = sin backup de la pantalla Backup")
+# backup sólo para las categorías que lo exigen (config): si Servidor no lo exige, nada cuenta como brecha de backup
+_cfg2 = dict(db.cargar_config())
+_cfg2["controles_esperados"] = {"Servidor": ["EDR", "Parches", "Alerta"], "Estación": ["EDR", "Parches"], "Sin clasificar": []}
+_cfg2["backup_proxies"] = []
+_r2 = backup.resumen(con, _cfg2)
+check(not _r2["filas"] and len(_r2["no_exigidas"]) == len(r0["filas"]) + len(r0["apagadas"]), "categoría sin backup exigido: va a 'No se exige'")
+check({x["id"]: x["n"] for x in views.hallazgos(con, _cfg2)}["vm-sin-backup"] == 0, "categoría sin backup exigido: el hallazgo no la cuenta")
 check(not con.execute("SELECT COUNT(*) FROM backup_fotos f JOIN equipos e ON e.clave=f.clave WHERE e.vm_estado IN ('Apagada','Suspendida')").fetchone()[0],
       "las fotos de historia guardan sólo encendidas")
 # un proxy: VM de vCenter que no está en Protected VMs

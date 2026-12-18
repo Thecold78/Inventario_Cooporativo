@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 import contratos
 import acciones
+import backup as backup_mod
 import db
 
 PRENDIDA = "COALESCE(vm_estado,'') NOT IN ('Apagada','Suspendida')"
@@ -44,10 +45,10 @@ def hallazgos_def(cfg):
     return [
         ("srv-sin-alerta", "Servidores sin monitoreo", "No figuran en Nagios: si se caen, nadie se entera.", "critico",
          "categoria='Servidor' AND alerta='Falta'" + pr),
-        ("vm-sin-backup", "VMs sin backup", "VMs encendidas que están en vCenter pero no tienen job en Veeam, o Veeam las informa sin backup.", "critico",
-         "backup='Falta'" + ("" if "Backup" in cfg.get("controles_vm_apagada", []) else " AND " + PRENDIDA)),
+        ("vm-sin-backup", "VMs sin backup", "Servidores virtuales encendidos que no tienen job en Veeam, o Veeam los informa sin backup. A las estaciones (PCs) no se les exige backup.", "critico",
+         "backup='Falta' AND " + backup_mod.sql_categorias(cfg) + ("" if "Backup" in cfg.get("controles_vm_apagada", []) else " AND " + PRENDIDA)),
         ("vm-apagada-sin-backup", "VMs apagadas sin backup", "VMs apagadas o suspendidas sin punto de restauración. No se cuentan como brecha; revisar si alguna debería conservar backup.", "info",
-         "backup='Falta' AND NOT (" + PRENDIDA + ") AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0"),
+         "backup='Falta' AND " + backup_mod.sql_categorias(cfg) + " AND NOT (" + PRENDIDA + ") AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0"),
         ("sin-edr", "Equipos sin SentinelOne", "Servidores y estaciones Windows del parque activo sin agente EDR o con el agente desinstalado.", "critico",
          f"edr IN ('Falta','Desinstalado') AND {usuarios} AND parque=1" + pr),
         ("backup-problema", "Backup fallido, con advertencia o fuera de RPO", "El último job falló, terminó con advertencias o el último punto de restauración es viejo.", "serio",

@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.18.2 (18/12/2026)
+## Versión actual: 0.19.0 (18/12/2026)
+- 0.19.0: **Backup solo para servidores, en toda la aplicación** (según `controles_esperados`: hoy solo Servidor exige Backup). El hallazgo "VMs sin backup" y la pantalla Backup ya no cuentan las PCs virtuales; en Backup van a un grupo aparte, "VMs que no son servidores: no se exige backup". La cobertura del Resumen y las brechas de Equipos ya lo respetaban. Una VM sin sistema operativo informado sigue contando como servidor. Se agrega la columna **Sistema operativo** a las listas de la pantalla Backup y se marcan los proxies.
 - 0.18.2: MGCHBACKUP también es proxy de backup (con agente); solo MGCHBACKUP365 queda fuera de la regla.
 - 0.18.1: proxies de backup = MGCHBACKUP1 a MGCHBACKUP8 (`backup_proxies` acepta nombres, prefijos o expresiones regulares); MGCHBACKUP y MGCHBACKUP365 se evalúan como cualquier VM. El estado del agente se toma del reporte del agente o de Workload Protection History (los jobs "Windows Agent Backup" de Backup & Replication).
 - 0.18.0: **VMs apagadas fuera de los números de backup, en toda la aplicación**: ya no se les exige backup (`controles_vm_apagada` pasa a vacío), así que no cuentan como "sin backup" en el Resumen, la cobertura, los hallazgos, las brechas de Equipos ni el módulo Backup. En la pantalla Backup se agrupan aparte ("VMs apagadas o suspendidas", con último encendido y estado en Veeam) y hay un hallazgo informativo "VMs apagadas sin backup". Las fotos de historia guardan solo las encendidas. "Fallas seguidas" se muestra desde 2. Al abrir una versión nueva o al cambiar config.json, la aplicación recalcula sola con los datos ya importados (no hace falta reimportar para que se apliquen reglas nuevas).
