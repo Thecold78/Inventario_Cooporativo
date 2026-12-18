@@ -44,7 +44,8 @@
   </div>
 </div>
 
-<h2 id="problemas" style="margin:22px 0 10px">Servidores encendidos a revisar ({{ b.problemas|length }})</h2>
+<div class="cab" style="margin:22px 0 10px"><h2 id="problemas" style="margin:0">Servidores encendidos a revisar ({{ b.problemas|length }})</h2>
+<span><a class="btn sec" href="/backup.csv?lista=revisar">Exportar (CSV)</a> <a class="btn sec" href="/backup.csv?lista=todas" data-tip="Todas las VMs de la pantalla: servidores encendidos, apagados y las que no son servidores">Exportar todo</a></span></div>
 <p class="nota">Sólo servidores encendidos. Fuera del objetivo, con estado distinto de OK o que fallan seguido ({{ b.seguidas }} o más). Las que fallan seguido van primero.</p>
 <div class="tabla-wrap" style="max-height:560px"><table>
 <tr><th>Equipo</th><th>Sistema operativo</th><th>Estado</th><th>Último punto</th><th>Fallas seguidas<span class="info" data-tip="Con historia de Veeam: días seguidos sin sesión OK. Sin ella: importaciones seguidas sin backup OK.">i</span></th><th>Puntos</th><th>Job(s)</th><th>Motivo</th><th>VM</th></tr>
@@ -63,7 +64,7 @@
 
 <details class="tarjeta desglose" id="apagadas" style="margin-top:22px">
 <summary><h2>Servidores apagados o suspendidos ({{ b.apagadas|length }} · {{ b.apagadas_sin }} sin punto de restauración)</h2></summary>
-<p class="nota">Servidores apagados: no se les exige backup y no entran en los números de arriba ni en el resto de la aplicación. Revisá si alguna debería conservar backup (por ejemplo, una VM apagada que guarda datos). Primero las que no tienen ningún punto.</p>
+<p class="nota"><a class="btn sec" href="/backup.csv?lista=apagadas" style="float:right">Exportar (CSV)</a>Servidores apagados: no se les exige backup y no entran en los números de arriba ni en el resto de la aplicación. Revisá si alguna debería conservar backup (por ejemplo, una VM apagada que guarda datos). Primero las que no tienen ningún punto.</p>
 <div class="tabla-wrap" style="max-height:460px"><table>
 <tr><th>Equipo</th><th>Sistema operativo</th><th>Estado en vCenter</th><th>Último encendido</th><th>Backup según Veeam</th><th>Último punto</th><th>Job(s)</th><th>VM</th></tr>
 {% for d in b.apagadas %}<tr><td><a href="/equipo/{{ d.clave|urlencode }}"><b>{{ d.clave }}</b></a></td>
@@ -78,7 +79,7 @@
 
 <details class="tarjeta desglose" id="noexigidas" style="margin-top:14px">
 <summary><h2>VMs que no son servidores: no se exige backup ({{ b.no_exigidas|length }}{% if b.no_exigidas_con %} · {{ b.no_exigidas_con }} igual tienen backup{% endif %})</h2></summary>
-<p class="nota">Por política sólo se respaldan servidores (categoría {{ b.cats_backup|join(', ') }}, según <code>controles_esperados</code> en config.json). Estas VMs son estaciones (PCs virtuales) o no tienen sistema informado. Si alguna en realidad es un servidor, revisá su categoría: sale del sistema operativo informado por AD, SentinelOne o vCenter.</p>
+<p class="nota"><a class="btn sec" href="/backup.csv?lista=noexigidas" style="float:right">Exportar (CSV)</a>Por política sólo se respaldan servidores (categoría {{ b.cats_backup|join(', ') }}, según <code>controles_esperados</code> en config.json). Estas VMs son estaciones (PCs virtuales) o no tienen sistema informado. Si alguna en realidad es un servidor, revisá su categoría: sale del sistema operativo informado por AD, SentinelOne o vCenter.</p>
 <div class="tabla-wrap" style="max-height:460px"><table>
 <tr><th>Equipo</th><th>Categoría</th><th>Sistema operativo</th><th>Estado en vCenter</th><th>Backup según Veeam</th><th>Último punto</th><th>VM</th></tr>
 {% for d in b.no_exigidas %}<tr><td><a href="/equipo/{{ d.clave|urlencode }}"><b>{{ d.clave }}</b></a></td><td>{{ d.categoria }}</td>

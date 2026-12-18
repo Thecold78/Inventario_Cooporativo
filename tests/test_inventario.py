@@ -617,6 +617,11 @@ try:
     check(_rm.status_code == 200 and "2 elegidos" in _rm.text, "filtro Sistema múltiple en pantalla")
     check(cli.get("/equipos.csv?sof=grupo:no-windows").text.count("\n") == Qs("SELECT COUNT(*) FROM equipos WHERE COALESCE(so_familia,'') NOT LIKE 'Windows%'") + 1, "CSV con atajo 'todo lo que no es Windows'")
     check(cli.get("/equipos.csv?sof=Windows%2010").text.count("\n") == _w10["n"] + 1, "CSV respeta el filtro Sistema")
+    _rb = backup.resumen(con, cfg)
+    for _l, _n in (("revisar", len(_rb["problemas"])), ("apagadas", len(_rb["apagadas"])), ("noexigidas", len(_rb["no_exigidas"])),
+                   ("todas", len(_rb["filas"]) + len(_rb["apagadas"]) + len(_rb["no_exigidas"]))):
+        _csv = cli.get(f"/backup.csv?lista={_l}")
+        check(_csv.status_code == 200 and _csv.text.count("\n") == _n + 1 and "estado_backup" in _csv.text.splitlines()[0], f"Backup: exportar {_l} ({_n} filas)")
     for ruta in ("/soporte", "/equipos?sog=Windows%2010", "/parque", "/", "/equipos.csv?h=so-sin-soporte"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
     r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01", "patch_no": "1"}, follow_redirects=False)

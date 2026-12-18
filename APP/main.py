@@ -1,5 +1,6 @@
 """Inventario Cooporativo - aplicación web local (http://127.0.0.1:8001)."""
 import csv
+from datetime import datetime
 import io
 import os
 import threading
@@ -356,6 +357,34 @@ def ver_backup(request: Request):
                                                   cfg_dias=cfg.get("dias_historial_backup", 120)))
     finally:
         con.close()
+
+
+@app.get("/backup.csv")
+def backup_csv(lista: str = "revisar"):
+    """Listas de la pantalla Backup: revisar (servidores encendidos), apagadas, noexigidas o todas."""
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        b = bkp.resumen(con, cfg)
+    finally:
+        con.close()
+    filas = {"revisar": b["problemas"], "apagadas": b["apagadas"], "noexigidas": b["no_exigidas"],
+             "todas": b["filas"] + b["apagadas"] + b["no_exigidas"]}.get(lista, b["problemas"])
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["equipo", "vm", "sistema_operativo", "categoria", "estado_vcenter", "estado_backup", "ultimo_punto",
+                "horas_desde_ultimo_punto", "rango", "fallas_seguidas", "ultimo_ok", "puntos_restauracion", "jobs", "motivo", "ou", "proxy"])
+    for d in filas:
+        w.writerow([d["clave"], d.get("vm_nombre"), d.get("so"), d.get("categoria"), d.get("vm_estado"),
+                    "Sin backup" if d["backup"] == "Falta" else d["backup"], d.get("ult"), d.get("horas"),
+                    {"ok": "dentro del objetivo", "atrasado": "atrasada", "critico": "crítica", "sin": "sin punto",
+                     "agente": "por agente", "excluido": "excluida"}.get(d.get("rango"), d.get("rango")),
+                    d.get("racha"), d.get("ult_ok"), d.get("puntos"), ", ".join(d.get("jobs") or []), d.get("motivo_veeam"),
+                    d.get("ou"), "sí" if d.get("proxy") else ""])
+    nombre = {"revisar": "backup_servidores_a_revisar", "apagadas": "backup_servidores_apagados",
+              "noexigidas": "backup_vms_no_servidores", "todas": "backup_todas"}.get(lista, "backup")
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename={nombre}_{datetime.now():%Y%m%d}.csv"})
 
 
 @app.get("/soporte", response_class=HTMLResponse)

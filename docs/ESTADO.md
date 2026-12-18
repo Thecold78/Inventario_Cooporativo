@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.22.3 (18/12/2026)
+## Versión actual: 0.22.4 (18/12/2026)
+- 0.22.4: exportar a CSV las listas de Backup: servidores encendidos a revisar, servidores apagados, VMs que no son servidores, o todo junto (estado, último punto, horas, fallas seguidas, jobs, motivo, sistema, OU).
 - 0.22.3: en Backup → Por job, clic en un job muestra sobre qué VMs se ejecuta (según Protected VMs), con estado, antigüedad del último punto y si está apagada o no es servidor; cada VM lleva a su detalle. El conteo por job incluye todas sus VMs.
 - 0.22.2: Soporte de sistemas con buscador y botones por estado (Todos, Sin definir, Sin soporte, Por vencer, Con soporte), cada uno con su cantidad.
 - 0.22.1: Soporte de sistemas avisa los cambios sin guardar: la fila cambiada se resalta, su botón pasa a "Guardar cambio" y aparece una barra "N cambios sin guardar" con **Guardar todos** y Descartar. Al guardar, un aviso verde confirma qué se guardó y la fila muestra "✔ guardado" con fecha y hora; si se sale con cambios pendientes, el navegador avisa.
