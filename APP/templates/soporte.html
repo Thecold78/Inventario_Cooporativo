@@ -4,10 +4,11 @@
 <div class="cab"><div><h1>Soporte de sistemas operativos</h1><div class="sub">La aplicación no puede saber sola cuándo Microsoft deja de dar soporte: lo definís acá, sistema por sistema. La lista se arma sola con los sistemas que aparecen en las bajadas. Los conocidos vienen precargados con las fechas oficiales de Microsoft (verificadas el {{ verificado[8:10] }}/{{ verificado[5:7] }}/{{ verificado[:4] }}); cambiá lo que necesites. Consultá las fechas en <a href="{{ fuente }}" target="_blank" rel="noopener">el ciclo de vida de Microsoft</a>.</div></div></div>
 <div class="tarjeta" style="margin-bottom:16px"><p class="nota" style="margin:0">
 <b>Qué hace cada definición.</b> <b>Fin de soporte vencido</b>: es una brecha por <b>obsolescencia del sistema</b> ("SO sin soporte"). Microsoft ya no publica actualizaciones, así que Patch Manager no aplica ni pide licencia; si el equipo todavía tiene el agente, esa licencia figura como <b>recuperable</b>. <b>Por vencer</b>: le quedan {{ dias_aviso }} días o menos. <b>Indefinido</b>: con soporte mientras se mantenga actualizado (ej. Windows 11). <b>SentinelOne no lo soporta / Patch Manager no lo soporta</b>: la falta de ese agente queda "No compatible" y no pide licencia (la brecha es el sistema); si el equipo tiene el agente instalado, esa licencia es <b>recuperable</b>. Se guarda sólo en esta PC.</p></div>
+{% if guardados %}<div class="toast-ok" id="toast-ok">✔ Guardado y aplicado: <b>{{ guardados|join(', ') }}</b>. Los equipos ya se recalcularon con la nueva definición.</div>{% endif %}
 <div class="tabla-wrap"><table>
 <tr><th>Sistema</th><th class="c">Equipos</th><th class="c">En el parque</th><th>Estado</th><th>Fin de soporte</th><th class="c">SentinelOne<br>no lo soporta</th><th class="c">Patch Manager<br>no lo soporta</th><th>Nota</th><th></th></tr>
-{% for s in filas %}<tr id="{{ s.grupo }}">
-<td><b>{{ s.grupo }}</b>{% if s.origen == 'precargado' %}<br><small style="color:var(--tx3)">precargado</small>{% elif s.actualizado %}<br><small style="color:var(--tx3)">{{ s.actualizado|fecha }}{% if s.responsable %} · {{ s.responsable }}{% endif %}</small>{% endif %}</td>
+{% for s in filas %}<tr id="{{ s.grupo }}" data-form="f-{{ loop.index }}" class="{{ 'recien' if s.grupo in guardados }}">
+<td><b>{{ s.grupo }}</b>{% if s.origen == 'precargado' %}<br><small style="color:var(--tx3)">precargado (sin cambios tuyos)</small>{% elif s.origen == 'usuario' %}<br><small style="color:var(--ok)">✔ guardado {{ s.actualizado|fecha }}{% if s.responsable %} · {{ s.responsable }}{% endif %}</small>{% elif s.actualizado %}<br><small style="color:var(--tx3)">{{ s.actualizado|fecha }}</small>{% endif %}</td>
 <td class="c">{% if s.total %}<a href="/equipos?q=&h=&sog={{ s.grupo|urlencode }}">{{ s.total }}</a>{% else %}0{% endif %}<br><small style="color:var(--tx3)">{{ s.srv }} srv · {{ s.est }} est</small></td>
 <td class="c">{{ s.parque }}</td>
 <td><span class="chip {{ {'Con soporte':'ok','Por vencer':'prob','Sin soporte':'falta','Sin definir':'na'}[s.estado] }}">{{ s.estado }}</span></td>
@@ -23,7 +24,36 @@
 <td class="c"><input type="checkbox" name="s1_no" value="1" form="f-{{ loop.index }}" {{ 'checked' if s.s1_no }}></td>
 <td class="c"><input type="checkbox" name="patch_no" value="1" form="f-{{ loop.index }}" {{ 'checked' if s.patch_no }}></td>
 <td><input name="nota" form="f-{{ loop.index }}" value="{{ s.nota or '' }}" placeholder="Ej. ESU hasta…" style="width:190px"><input name="responsable" form="f-{{ loop.index }}" placeholder="Quién" style="width:80px;margin-left:4px"></td>
-<td><button class="btn sec" form="f-{{ loop.index }}">Guardar</button></td>
+<td><button class="btn sec btn-guardar" form="f-{{ loop.index }}">Guardar</button></td>
 </tr>{% else %}<tr><td colspan="9" class="vacio">Todavía no hay sistemas: importá las bajadas.</td></tr>{% endfor %}
 </table></div>
+<div class="barra-pend" id="barra-pend" hidden><span>Tenés <b id="n-pend">0</b> cambio(s) sin guardar.</span>
+  <button class="btn sec" type="button" onclick="location.reload()">Descartar</button>
+  <button class="btn" type="button" id="btn-todos" onclick="guardarTodos()">Guardar todos</button></div>
+<script>
+const pendientes = new Set();
+function marcar(tr){ pendientes.add(tr); tr.classList.add('cambiado');
+  const b = tr.querySelector('.btn-guardar'); b.textContent = 'Guardar cambio'; b.classList.remove('sec');
+  document.getElementById('n-pend').textContent = pendientes.size; document.getElementById('barra-pend').hidden = false; }
+document.querySelectorAll('tr[data-form]').forEach(tr => {
+  const id = tr.dataset.form;
+  document.querySelectorAll(`[form="${id}"], #${id} select, #${id} input`).forEach(el => {
+    el.addEventListener('change', () => marcar(tr)); el.addEventListener('input', () => marcar(tr)); });
+  document.getElementById(id).addEventListener('submit', () => pendientes.clear());
+});
+async function guardarTodos(){
+  const b = document.getElementById('btn-todos'); b.disabled = true; b.textContent = 'Guardando…';
+  const filas = [...pendientes]; const nombres = [];
+  for (let i = 0; i < filas.length; i++) {
+    const datos = new URLSearchParams(new FormData(document.getElementById(filas[i].dataset.form)));
+    datos.set('recalcular', i === filas.length - 1 ? '1' : '0');
+    await fetch('/soporte/guardar', {method: 'POST', body: datos, redirect: 'manual'});
+    nombres.push(filas[i].id);
+  }
+  pendientes.clear();
+  location.href = '/soporte?' + nombres.map(n => 'ok=' + encodeURIComponent(n)).join('&');
+}
+window.addEventListener('beforeunload', e => { if (pendientes.size) { e.preventDefault(); e.returnValue = ''; } });
+const t = document.getElementById('toast-ok'); if (t) setTimeout(() => t.classList.add('fuera'), 6000);
+</script>
 {% endblock %}

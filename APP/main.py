@@ -359,13 +359,13 @@ def ver_backup(request: Request):
 
 
 @app.get("/soporte", response_class=HTMLResponse)
-def ver_soporte(request: Request):
+def ver_soporte(request: Request, ok: List[str] = Query(default=[])):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
         return render(request, "soporte.html", ctx(request, con, pagina="soporte", filas=sop.listar(con, cfg),
                                                    dias_aviso=cfg.get("dias_soporte_por_vencer", 180),
-                                                   fuente=sop.FUENTE_FECHAS, verificado=sop.VERIFICADO))
+                                                   fuente=sop.FUENTE_FECHAS, verificado=sop.VERIFICADO, guardados=ok))
     finally:
         con.close()
 
@@ -379,10 +379,11 @@ async def guardar_soporte(request: Request):
         fin = "indefinido" if modo == "indefinido" else (None if modo == "sin" else f.get("fin"))
         sop.guardar(con, f.get("grupo", ""), fin, f.get("s1_no") == "1", f.get("nota", ""), f.get("responsable", ""),
                     patch_no=f.get("patch_no") == "1")
-        imp.recalcular(con)
+        if f.get("recalcular", "1") == "1":   # "Guardar todos" recalcula una sola vez, en el último
+            imp.recalcular(con)
     finally:
         con.close()
-    return RedirectResponse("/soporte#" + quote(f.get("grupo", "")), status_code=303)
+    return RedirectResponse("/soporte?ok=" + quote(f.get("grupo", "")) + "#" + quote(f.get("grupo", "")), status_code=303)
 
 
 @app.get("/cruce", response_class=HTMLResponse)

@@ -248,3 +248,13 @@ nav a .badge{margin-left:auto;background:var(--acento);color:#fff;border-radius:
 .multisel label small{color:var(--tx3);font-variant-numeric:tabular-nums}
 .multisel label.cero{opacity:.55}
 .multisel .ms-pie{justify-content:space-between;align-items:center}
+
+/* Guardado con confirmación (Soporte de sistemas) */
+tr.cambiado td{background:color-mix(in srgb, var(--adv) 12%, transparent)}
+tr.recien td{background:color-mix(in srgb, var(--ok) 12%, transparent)}
+.barra-pend{position:sticky;bottom:12px;z-index:20;display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 14px;
+  border:1px solid var(--adv);border-radius:10px;background:var(--sup);box-shadow:var(--sombra)}
+.barra-pend span{flex:1}
+.toast-ok{margin-bottom:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--ok);background:color-mix(in srgb, var(--ok) 12%, var(--sup));transition:opacity .6s}
+.toast-ok.fuera{opacity:.55}
+.barra-pend[hidden]{display:none}

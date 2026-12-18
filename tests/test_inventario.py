@@ -619,6 +619,11 @@ try:
     r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01", "patch_no": "1"}, follow_redirects=False)
     check(r.status_code == 303 and soporte.tabla(con)["VMware ESXi"]["fin"] == "2020-01-01" and soporte.tabla(con)["VMware ESXi"]["patch_no"] == 1, "guardar desde la pantalla (con Patch no lo soporta)")
     check("soporte_fin" in cli.get("/equipos.csv").text.splitlines()[0], "CSV con las columnas de soporte")
+    check("/soporte?ok=VMware%20ESXi" in r.headers.get("location", ""), "guardar vuelve con la confirmación")
+    _rs = cli.get("/soporte?ok=VMware%20ESXi")
+    check("Guardado y aplicado" in _rs.text and "✔ guardado" in _rs.text, "la pantalla confirma lo guardado y marca la fila")
+    r2 = cli.post("/soporte/guardar", data={"grupo": "Linux Red Hat", "modo": "indefinido", "recalcular": "0"}, follow_redirects=False)
+    check(r2.status_code == 303 and soporte.tabla(con)["Linux Red Hat"]["fin"] == "indefinido", "guardar todos: guarda cada fila (recalcula al final)")
 except ImportError:
     pass
 con.close()
