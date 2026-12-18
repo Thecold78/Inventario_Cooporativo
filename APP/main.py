@@ -16,6 +16,7 @@ import cruce
 import db
 import acciones as acc
 import backup as bkp
+import soporte as sop
 import excepciones as exc
 import importar as imp
 import views
@@ -81,14 +82,14 @@ def resumen(request: Request):
 
 @app.get("/equipos", response_class=HTMLResponse)
 def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = "",
-            dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = ""):
+            dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que)
+        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog)
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
-            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
+            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que, "sog": sog}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
             hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS))
     finally:
         con.close()
@@ -96,11 +97,11 @@ def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: st
 
 @app.get("/equipos.csv")
 def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
-                dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = ""):
+                dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000, dom=dom, parq=parq, sof=sof, lic=lic, que=que)
+        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog)
     finally:
         con.close()
     buf = io.StringIO()
@@ -108,7 +109,7 @@ def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "dias_s1", "dias_patch", "dias_ad"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "so_grupo", "soporte", "soporte_fin", "dias_s1", "dias_patch", "dias_ad"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
@@ -348,6 +349,32 @@ def ver_backup(request: Request):
                                                   cfg_dias=cfg.get("dias_historial_backup", 120)))
     finally:
         con.close()
+
+
+@app.get("/soporte", response_class=HTMLResponse)
+def ver_soporte(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        return render(request, "soporte.html", ctx(request, con, pagina="soporte", filas=sop.listar(con, cfg),
+                                                   dias_aviso=cfg.get("dias_soporte_por_vencer", 180),
+                                                   fuente=sop.FUENTE_FECHAS, verificado=sop.VERIFICADO))
+    finally:
+        con.close()
+
+
+@app.post("/soporte/guardar")
+async def guardar_soporte(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        modo = f.get("modo", "fecha")
+        fin = "indefinido" if modo == "indefinido" else (None if modo == "sin" else f.get("fin"))
+        sop.guardar(con, f.get("grupo", ""), fin, f.get("s1_no") == "1", f.get("nota", ""), f.get("responsable", ""))
+        imp.recalcular(con)
+    finally:
+        con.close()
+    return RedirectResponse("/soporte#" + quote(f.get("grupo", "")), status_code=303)
 
 
 @app.get("/cruce", response_class=HTMLResponse)

@@ -9,9 +9,9 @@
     <div><span class="lic-mid">{{ "{:,}".format(n.linux).replace(",", ".") }}</span><span class="lic-et">Linux{% if n.linux_deducidos %} · {{ n.linux_confirmados }} confirmados + <a href="/equipos?parq=1&sof=Linux%20%28deducido%20por%20OU%29" data-tip="AD no informa el sistema; se deduce por la OU. Conviene verificarlos.">{{ n.linux_deducidos }} deducidos por OU</a>{% endif %}</span></div>
   </div>
   <div class="lic-pie">
-    Cada equipo necesita una licencia de cada herramienta.
-    SentinelOne: hoy {{ n.s1_hoy }} · <b>faltan {{ n.s1_faltan }}</b> ({{ n.s1_faltan_win }} Windows · {{ n.s1_faltan_linux }} Linux).
-    Patch Manager: hoy {{ n.patch_hoy }} · <b>faltan {{ n.patch_faltan }}</b> ({{ n.patch_faltan_win }} Windows · {{ n.patch_faltan_linux }} Linux).
+    Cada equipo necesita una licencia de cada herramienta, salvo los que su sistema no lo permite (ver Soporte de sistemas).
+    SentinelOne: necesarias {{ n.s1_necesarias }}{% if n.s1_no_necesitan %} (sin {{ n.s1_no_necesitan }} con sistema no compatible){% endif %} · hoy {{ n.s1_hoy }} · <b>faltan {{ n.s1_faltan }}</b> ({{ n.s1_faltan_win }} Windows · {{ n.s1_faltan_linux }} Linux).
+    Patch Manager: necesarias {{ n.patch_necesarias }}{% if n.patch_no_necesitan %} (sin {{ n.patch_no_necesitan }} con sistema sin soporte){% endif %} · hoy {{ n.patch_hoy }} · <b>faltan {{ n.patch_faltan }}</b> ({{ n.patch_faltan_win }} Windows · {{ n.patch_faltan_linux }} Linux).
     {% if k.agentes %}<br>Agentes instalados (consumen licencia):
     {% for h, a in k.agentes.items() %}<span style="font-weight:650;color:var(--tx)">{{ h }} {{ a.instalados }}</span> ({{ a.reportan }} reportan · {{ a.no_reportan + a.sin_fecha }} no reportan){{ ' · ' if not loop.last }}{% endfor %}.{% endif %}
     <span style="color:var(--tx3)">El detalle de cómo se cuenta está en Parque y licencias.</span>

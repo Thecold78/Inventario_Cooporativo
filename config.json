@@ -20,5 +20,6 @@
   "backup_fallas_seguidas": 3,
   "backup_proxies": ["^MGCHBACKUP(0?[1-8])?$"],
   "dias_historial_backup": 120,
+  "dias_soporte_por_vencer": 180,
   "excluir_plantillas_vcenter": true
 }

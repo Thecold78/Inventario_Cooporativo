@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.19.0"
+VERSION = "0.20.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -35,6 +35,7 @@ CONFIG_DEFECTO = {
     "backup_fallas_seguidas": 3,
     "backup_proxies": ["^MGCHBACKUP(0?[1-8])?$"],
     "dias_historial_backup": 120,
+    "dias_soporte_por_vencer": 180,
     "excluir_plantillas_vcenter": True,
 }
 
@@ -104,7 +105,10 @@ CREATE TABLE IF NOT EXISTS equipos (
     vm_nombre TEXT,               -- nombre de la VM en vCenter
     ou TEXT,                      -- OU de Active Directory (ruta legible)
     sin_uso INTEGER,              -- 1 = está en una OU de equipos sin asignar / en stock
-    ultimo_usuario TEXT           -- último usuario que inició sesión (SentinelOne; si no, Patch Manager)
+    ultimo_usuario TEXT,          -- último usuario que inició sesión (SentinelOne; si no, Patch Manager)
+    so_grupo TEXT,                -- sistema operativo agrupado para el soporte (ej. Windows Server 2016)
+    soporte TEXT,                 -- Con soporte, Por vencer, Sin soporte, Sin definir
+    soporte_fin TEXT              -- fecha de fin de soporte (aaaa-mm-dd) si se definió
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -124,7 +128,8 @@ NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "I
                    ("obsoleto", "INTEGER"), ("vigente", "TEXT"), ("dias_sin_conexion", "INTEGER"), ("anteriores", "TEXT"),
                    ("vm_encendido", "TEXT"), ("a_cubrir", "TEXT"),
                    ("excluidos", "TEXT"), ("baja", "INTEGER"), ("hostname", "TEXT"), ("vm_nombre", "TEXT"),
-                   ("ou", "TEXT"), ("sin_uso", "INTEGER"), ("ultimo_usuario", "TEXT")]
+                   ("ou", "TEXT"), ("sin_uso", "INTEGER"), ("ultimo_usuario", "TEXT"),
+                   ("so_grupo", "TEXT"), ("soporte", "TEXT"), ("soporte_fin", "TEXT")]
 COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 
@@ -145,8 +150,10 @@ def conectar() -> sqlite3.Connection:
     con.executescript(ESQUEMA)
     import acciones   # tablas de acciones pendientes (import local: acciones usa db)
     import backup
+    import soporte
     acciones.preparar(con)
     backup.preparar(con)
+    soporte.preparar(con)
     cols = {r[1] for r in con.execute("PRAGMA table_info(equipos)")}
     for col, tipo in NUEVAS_COLUMNAS:   # base creada con una versión anterior
         if col not in cols:

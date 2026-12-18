@@ -483,7 +483,7 @@ try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
-    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv"):
+    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
 except ImportError:
     print("(sin httpx: se omite la prueba de pantallas por HTTP)")
@@ -492,6 +492,64 @@ time.sleep(1.1)
 (T / "raw" / "Workload_Protection_History.xlsx").touch()
 importar.importar()
 check(con.execute("SELECT COUNT(*) FROM veeam_sesiones WHERE fuente='veeam_wph'").fetchone()[0] == 60, "reimportar el mismo período no duplica sesiones")
+con.close()
+
+# 8) soporte de sistemas operativos
+import soporte  # noqa: E402
+fam = importar.so_familia
+check(soporte.grupo("Windows 10 Enterprise LTSC", fam("Windows 10 Enterprise LTSC"), "10.0 (17763)") == "Windows 10 LTSC 2019", "LTSC sin año: se deduce por la compilación")
+check(soporte.grupo("Windows 10 IoT Enterprise LTSC 2021", fam("Windows 10 IoT Enterprise LTSC 2021")) == "Windows 10 IoT LTSC 2021", "IoT LTSC con año")
+check(soporte.grupo("Windows Server 2012 R2 Standard", fam("Windows Server 2012 R2 Standard")) == "Windows Server 2012 R2", "servidor con R2")
+check(soporte.grupo("Windows 11 Pro", fam("Windows 11 Pro")) == "Windows 11" and soporte.grupo(None, "Sin dato") is None, "Windows 11 y sin sistema")
+con = db.conectar()
+cfg = db.cargar_config()
+sop_t = soporte.tabla(con)
+check(sop_t["Windows 10"]["fin"] == "2025-10-14" and sop_t["Windows 11"]["fin"] == "indefinido" and sop_t["Windows Server 2016"]["fin"] == "2027-01-12",
+      "tabla precargada con las fechas de Microsoft")
+check(sop_t["Linux Red Hat"]["fin"] is None, "sistema desconocido: queda sin definir, no se inventa")
+Qs = lambda sql: con.execute(sql).fetchone()[0]  # noqa
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND soporte<>'Sin soporte'") == 0, "Windows 10: sin soporte")
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND parches='Falta'") == 0 and Qs("SELECT COUNT(*) FROM equipos WHERE parches='Sin actualizaciones'") > 0,
+      "sin soporte: Patch Manager no aplica ('Sin actualizaciones')")
+check(not Qs("SELECT COUNT(*) FROM equipos WHERE parches='Sin actualizaciones' AND faltantes LIKE '%Parches%'"), "sin actualizaciones: no es brecha")
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows Server 2016' AND soporte='Por vencer'") > 0, "Server 2016: por vencer (enero 2027)")
+k1 = views.parque(con, cfg)[0]["nec"]
+check(k1["patch_no_necesitan"] > 0 and k1["patch_necesarias"] == k1["total"] - k1["patch_no_necesitan"], "licencias de Patch: descuentan los sistemas sin soporte")
+check(k1["patch_faltan"] == k1["patch_necesarias"] - k1["patch_hoy"] and k1["patch_faltan"] >= 0, "licencias de Patch: faltan = necesarias - hoy")
+lp = [x for x in views.parque(con, cfg)[3] if x["id"] == "patch"][0]
+check(lp["cubrir"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND so_familia LIKE 'Windows%' AND parches<>'Sin actualizaciones'"), "tabla 'Licencias a cubrir' consistente con el recuadro")
+# marcar un sistema como no soportado por SentinelOne
+n_s1_falta = Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND edr='Falta'")
+soporte.guardar(con, "Windows 10", "2025-10-14", True, "prueba", "test")
+importar.recalcular(con)
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Windows 10' AND edr='Falta'") == 0
+      and Qs("SELECT COUNT(*) FROM equipos WHERE edr='No compatible'") == n_s1_falta, "SentinelOne no lo soporta: EDR 'No compatible'")
+check({x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["s1-no-compatible"] == n_s1_falta, "hallazgo SentinelOne no compatible")
+k2 = views.parque(con, cfg)[0]["nec"]
+check(k2["s1_no_necesitan"] == Qs("SELECT COUNT(*) FROM equipos WHERE parque=1 AND edr='No compatible'"), "licencias de SentinelOne: descuentan los no compatibles")
+lc = views.licencias_contratadas(con, cfg)[0]
+check(all(f["necesarias"] <= k2["windows"] for f in lc), "licencias contratadas: necesarias sin los que no las necesitan")
+# definir un sistema desconocido e indefinido
+soporte.guardar(con, "Linux Red Hat", "indefinido", False, "", "test")
+importar.recalcular(con)
+check(Qs("SELECT COUNT(*) FROM equipos WHERE so_grupo='Linux Red Hat' AND soporte<>'Con soporte'") == 0, "indefinido = con soporte")
+check(soporte.tabla(con)["Linux Red Hat"]["origen"] == "usuario", "queda marcado como definido por el usuario")
+importar.recalcular(con)
+check(soporte.tabla(con)["Windows 10"]["s1_no"] == 1, "recalcular no pisa lo que definió el usuario")
+_h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
+check(_h["so-sin-soporte"] > 0 and _h["so-por-vencer"] > 0 and "so-sin-definir" in _h, "hallazgos de soporte")
+# pantallas
+try:
+    from fastapi.testclient import TestClient
+    import main  # noqa: E402
+    cli = TestClient(main.app)
+    for ruta in ("/soporte", "/equipos?sog=Windows%2010", "/parque", "/", "/equipos.csv?h=so-sin-soporte"):
+        check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
+    r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01"}, follow_redirects=False)
+    check(r.status_code == 303 and soporte.tabla(con)["VMware ESXi"]["fin"] == "2020-01-01", "guardar desde la pantalla")
+    check("soporte_fin" in cli.get("/equipos.csv").text.splitlines()[0], "CSV con las columnas de soporte")
+except ImportError:
+    pass
 con.close()
 
 print(f"OK: {ok} pruebas pasaron (versión {db.VERSION})")

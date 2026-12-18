@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Soporte de sistemas{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Soporte de sistemas operativos</h1><div class="sub">La aplicación no puede saber sola cuándo Microsoft deja de dar soporte: lo definís acá, sistema por sistema. La lista se arma sola con los sistemas que aparecen en las bajadas. Los conocidos vienen precargados con las fechas oficiales de Microsoft (verificadas el {{ verificado[8:10] }}/{{ verificado[5:7] }}/{{ verificado[:4] }}); cambiá lo que necesites. Consultá las fechas en <a href="{{ fuente }}" target="_blank" rel="noopener">el ciclo de vida de Microsoft</a>.</div></div></div>
+<div class="tarjeta" style="margin-bottom:16px"><p class="nota" style="margin:0">
+<b>Qué hace cada definición.</b> <b>Fin de soporte vencido</b>: Microsoft ya no publica actualizaciones, así que Patch Manager no aplica (queda "Sin actualizaciones": no es brecha ni pide licencia de parches). <b>Por vencer</b>: le quedan {{ dias_aviso }} días o menos. <b>Indefinido</b>: con soporte mientras se mantenga actualizado (ej. Windows 11). <b>SentinelOne no lo soporta</b>: la falta de agente queda "No compatible" (no es brecha ni pide licencia de EDR); la brecha es el sistema. Se guarda sólo en esta PC.</p></div>
+<div class="tabla-wrap"><table>
+<tr><th>Sistema</th><th class="c">Equipos</th><th class="c">En el parque</th><th>Estado</th><th>Fin de soporte</th><th class="c">SentinelOne<br>no lo soporta</th><th>Nota</th><th></th></tr>
+{% for s in filas %}<tr id="{{ s.grupo }}">
+<td><b>{{ s.grupo }}</b>{% if s.origen == 'precargado' %}<br><small style="color:var(--tx3)">precargado</small>{% elif s.actualizado %}<br><small style="color:var(--tx3)">{{ s.actualizado|fecha }}{% if s.responsable %} · {{ s.responsable }}{% endif %}</small>{% endif %}</td>
+<td class="c">{% if s.total %}<a href="/equipos?q=&h=&sog={{ s.grupo|urlencode }}">{{ s.total }}</a>{% else %}0{% endif %}<br><small style="color:var(--tx3)">{{ s.srv }} srv · {{ s.est }} est</small></td>
+<td class="c">{{ s.parque }}</td>
+<td><span class="chip {{ {'Con soporte':'ok','Por vencer':'prob','Sin soporte':'falta','Sin definir':'na'}[s.estado] }}">{{ s.estado }}</span></td>
+<td><form method="post" action="/soporte/guardar" id="f-{{ loop.index }}" class="filtros" style="margin:0;flex-wrap:nowrap">
+  <input type="hidden" name="grupo" value="{{ s.grupo }}">
+  <select name="modo" onchange="this.form.fin.style.display = this.value=='fecha' ? '' : 'none'">
+    <option value="fecha" {{ 'selected' if s.fin and s.fin != 'indefinido' }}>Fecha</option>
+    <option value="indefinido" {{ 'selected' if s.fin == 'indefinido' }}>Indefinido</option>
+    <option value="sin" {{ 'selected' if not s.fin }}>Sin definir</option>
+  </select>
+  <input type="date" name="fin" value="{{ s.fin if s.fin and s.fin != 'indefinido' else '' }}" style="{{ '' if s.fin and s.fin != 'indefinido' else 'display:none' }}">
+</form></td>
+<td class="c"><input type="checkbox" name="s1_no" value="1" form="f-{{ loop.index }}" {{ 'checked' if s.s1_no }}></td>
+<td><input name="nota" form="f-{{ loop.index }}" value="{{ s.nota or '' }}" placeholder="Ej. ESU hasta…" style="width:190px"><input name="responsable" form="f-{{ loop.index }}" placeholder="Quién" style="width:80px;margin-left:4px"></td>
+<td><button class="btn sec" form="f-{{ loop.index }}">Guardar</button></td>
+</tr>{% else %}<tr><td colspan="8" class="vacio">Todavía no hay sistemas: importá las bajadas.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

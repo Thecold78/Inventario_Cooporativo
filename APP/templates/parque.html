@@ -64,7 +64,7 @@
 </div>
 {% endfor %}
 </div>
-<p class="nota" style="margin:10px 0 0">Necesarias {{ k.nec.total }} − en uso = faltan. SentinelOne: {{ k.nec.total }} − {{ k.nec.s1_hoy }} = <b>{{ k.nec.s1_faltan }}</b> ({{ k.nec.s1_faltan_win }} Windows · {{ k.nec.s1_faltan_linux }} Linux). Patch Manager: {{ k.nec.total }} − {{ k.nec.patch_hoy }} = <b>{{ k.nec.patch_faltan }}</b> ({{ k.nec.patch_faltan_win }} Windows · {{ k.nec.patch_faltan_linux }} Linux).</p>
+<p class="nota" style="margin:10px 0 0">Necesarias − en uso = faltan. SentinelOne: {{ k.nec.s1_necesarias }}{% if k.nec.s1_no_necesitan %} ({{ k.nec.total }} − <a href="/equipos?h=s1-no-compatible">{{ k.nec.s1_no_necesitan }} con sistema no compatible</a>){% endif %} − {{ k.nec.s1_hoy }} = <b>{{ k.nec.s1_faltan }}</b> ({{ k.nec.s1_faltan_win }} Windows · {{ k.nec.s1_faltan_linux }} Linux). Patch Manager: {{ k.nec.patch_necesarias }}{% if k.nec.patch_no_necesitan %} ({{ k.nec.total }} − <a href="/equipos?h=so-sin-soporte">{{ k.nec.patch_no_necesitan }} con sistema sin soporte</a>){% endif %} − {{ k.nec.patch_hoy }} = <b>{{ k.nec.patch_faltan }}</b> ({{ k.nec.patch_faltan_win }} Windows · {{ k.nec.patch_faltan_linux }} Linux).</p>
 </div>
 <div class="kpis">
   <a class="kpi" href="/equipos?parq=1"><div class="et">Parque activo<span class="info" data-tip="Equipos con actividad en AD, SentinelOne o Patch Manager en los últimos {{ k.dias }} días, o VMs encendidas. No cuenta: equipos de red, registros viejos de reinstalados ni dados de baja.">i</span></div><div class="v">{{ k.parque }}</div><div class="d">equipos a considerar</div></a>
@@ -75,6 +75,15 @@
   <a class="kpi" href="/equipos?h=sin-asignar"><div class="et">Sin asignar (excluidos)<span class="info" data-tip="Equipos en una OU de AD de equipos sin asignar / en stock. No están en uso: no piden licencia.">i</span></div><div class="v">{{ k.sin_uso }}</div><div class="d">OU sin asignar</div></a>
   <a class="kpi" href="/cruce"><div class="et">Red (excluidos)<span class="info" data-tip="Equipos que sólo están en Nagios (switches, firewalls, etc.). No llevan licencia de SentinelOne ni de Patch Manager.">i</span></div><div class="v">{{ k.red }}</div><div class="d">sólo en Nagios</div></a>
 </div>
+<div class="tarjeta" style="margin-bottom:16px"><h2>Soporte de Microsoft del parque</h2>
+<p class="nota">Según lo definido en <a href="/soporte">Soporte de sistemas</a>. Sin soporte: Patch Manager no aplica y no pide licencia.</p>
+<div class="kpis" style="margin:0">
+  <a class="kpi" href="/equipos?parq=1&h="><div class="et">Con soporte</div><div class="v" style="color:var(--ok)">{{ k.soporte['Con soporte'] }}</div></a>
+  <a class="kpi" href="/equipos?h=so-por-vencer"><div class="et">Por vencer</div><div class="v" style="color:var(--adv)">{{ k.soporte['Por vencer'] }}</div></a>
+  <a class="kpi" href="/equipos?h=so-sin-soporte"><div class="et">Sin soporte</div><div class="v" style="color:var(--crit)">{{ k.soporte['Sin soporte'] }}</div></a>
+  <a class="kpi" href="/equipos?h=so-sin-definir"><div class="et">Sin definir</div><div class="v">{{ k.soporte['Sin definir'] }}</div><div class="d">definilos en Soporte de sistemas</div></a>
+  <div class="kpi"><div class="et">Sin sistema informado</div><div class="v">{{ k.soporte['sin dato'] }}</div></div>
+</div></div>
 <div class="grilla g2">
 <div class="tarjeta"><h2>Por sistema operativo</h2><p class="nota">Sólo equipos del parque activo. Clic en un número para ver los equipos.</p>
 <table><tr><th>Sistema</th><th class="num">Total</th><th class="num">En dominio</th><th class="num">Fuera</th><th class="num">Servidores</th><th class="num">Estaciones</th><th class="num">VMs</th></tr>

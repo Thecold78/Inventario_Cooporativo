@@ -19,6 +19,7 @@ import acciones
 import backup
 import backup as backup_mod
 import db
+import soporte as soporte_mod
 import excepciones as exc_mod
 
 EXTENSIONES = {".csv", ".txt", ".tsv", ".xlsx"}
@@ -551,6 +552,8 @@ def reconstruir_equipos(con, cfg):
     propios = [d.upper() for d in cfg.get("dominios_propios", ["VITAL"])]
     dias_parque = cfg.get("dias_parque_activo", 90)
     excs = exc_mod.activas(con)
+    sop = soporte_mod.tabla(con)          # soporte de sistemas operativos (definido por el usuario)
+    grupos_vistos = set()
     con.execute("DELETE FROM equipos")
     por_clave = {}
     for r in con.execute("SELECT * FROM registros ORDER BY fuente"):
@@ -673,6 +676,18 @@ def reconstruir_equipos(con, cfg):
             if parches == "Falta":
                 parches = "Sin asignar"
 
+        # Soporte del sistema operativo (pantalla "Soporte de sistemas")
+        version_so = next((json.loads(r["detalle"]).get("Versión SO") for r in f.get("ad", []) if json.loads(r["detalle"]).get("Versión SO")), None)
+        so_grupo = None if so_por_ou else soporte_mod.grupo(so, fam, version_so)
+        grupos_vistos.add(so_grupo)
+        fila_sop = sop.get(so_grupo) or ({"fin": soporte_mod.PRECARGA[so_grupo][0], "s1_no": int(soporte_mod.PRECARGA[so_grupo][1])}
+                                          if so_grupo in soporte_mod.PRECARGA else None)
+        soporte_est, soporte_fin = soporte_mod.estado(fila_sop, cfg) if so_grupo else (None, None)
+        if fila_sop and fila_sop.get("s1_no") and edr == "Falta":
+            edr = "No compatible"            # SentinelOne no soporta este sistema: no es brecha ni licencia
+        if soporte_est == "Sin soporte" and parches == "Falta":
+            parches = "Sin actualizaciones"  # Microsoft ya no publica actualizaciones: Patch Manager no aplica
+
         # Estados declarados por infraestructura: el control queda "Excluido" y no es brecha
         exc = excs.get(clave, {})
         baja = int("Baja" in exc)
@@ -700,7 +715,8 @@ def reconstruir_equipos(con, cfg):
             e = estados[c]
             if e == "Falta":
                 faltan.append(c)
-            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)"):
+            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)",
+                           "No compatible", "Sin actualizaciones"):
                 problemas.append(f"{c}: {e}")
 
         if "ad" not in f:
@@ -769,8 +785,8 @@ def reconstruir_equipos(con, cfg):
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
                        obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja,
-                       hostname, vm_nombre, ou, sin_uso, ultimo_usuario)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+                       hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte, soporte_fin)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -780,7 +796,8 @@ def reconstruir_equipos(con, cfg):
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
-            hostname, vm_nombre, ou, sin_uso, ultimo_usuario))
+            hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte_est, soporte_fin))
+    soporte_mod.asegurar_grupos(con, grupos_vistos)   # sistemas nuevos aparecen en la pantalla para definirlos
     acciones.verificar(con)   # acciones pendientes que la bajada ya confirma
     imp_veeam = con.execute("SELECT mtime FROM importaciones WHERE fuente='veeam'").fetchone()
     if imp_veeam:   # foto del estado de backup con la fecha de la bajada Protected VMs

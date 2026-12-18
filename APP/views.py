@@ -14,7 +14,7 @@ CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manage
              ("Alerta", "alerta", "Nagios"), ("Backup", "backup", "Veeam")]
 
 OK = {"OK", "Activo", "Encendida"}
-NEUTRO = {"No evaluado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)"}
+NEUTRO = {"No evaluado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)", "No compatible", "Sin actualizaciones"}
 NO_CONTEMPLADO = {"No contemplado"}
 FALTA = {"Falta", "No está"}
 
@@ -75,6 +75,14 @@ def hallazgos_def(cfg):
          "ad_estado='Inactivo'"),
         ("linux-no-contemplado", "Linux sin EDR o parches (no contemplado)", "Sistemas Linux que hoy no están en el alcance de SentinelOne / Patch Manager. No es una brecha: es lo que habría que cubrir.", "info",
          "a_cubrir IS NOT NULL AND parque=1"),
+        ("so-sin-soporte", "Sistema operativo sin soporte", "Equipos del parque con un sistema que Microsoft ya no actualiza (según la pantalla Soporte de sistemas). Patch Manager no aplica; si además SentinelOne no lo soporta, quedan sin EDR.", "critico",
+         "parque=1 AND soporte='Sin soporte'"),
+        ("so-por-vencer", "Soporte del sistema por vencer", "Equipos del parque cuyo sistema pierde el soporte de Microsoft en los próximos meses (dias_soporte_por_vencer).", "advertencia",
+         "parque=1 AND soporte='Por vencer'"),
+        ("so-sin-definir", "Sistemas sin fin de soporte definido", "Equipos con un sistema operativo que todavía no se clasificó en la pantalla Soporte de sistemas.", "info",
+         "soporte='Sin definir'"),
+        ("s1-no-compatible", "SentinelOne no compatible con el sistema", "Equipos sin SentinelOne porque su sistema no está soportado por SentinelOne: no son brecha de EDR ni piden licencia; la brecha es el sistema.", "info",
+         "edr='No compatible'"),
         ("con-accion", "Con acción pendiente", "Equipos con una acción registrada que todavía no se hizo (mover de OU, quitar agente, dar de baja...). Ver la pantalla Acciones.", "info",
          "EXISTS (SELECT 1 FROM acciones a WHERE a.clave=equipos.clave AND a.estado='Pendiente')"),
         ("sin-asignar-en-uso", "En OU sin asignar pero en uso", f"Están en la OU de equipos sin asignar, pero SentinelOne o Patch Manager los vio en los últimos {du} días. Revisar el último usuario: probablemente se entregaron y falta moverlos de OU.", "advertencia",
@@ -237,12 +245,14 @@ def fmt(iso_txt):
 
 LINUX = "COALESCE(so_familia,'') LIKE 'Linux%'"
 WINDOWS = "COALESCE(so_familia,'') LIKE 'Windows%'"
+# Equipos que no necesitan licencia por el soporte del sistema (pantalla Soporte de sistemas)
+NECESITA = {"SentinelOne": "COALESCE(edr,'') != 'No compatible'", "Patch Manager": "COALESCE(parches,'') != 'Sin actualizaciones'"}
 LICENCIAS = [
     # id, herramienta, qué cuenta, universo a cubrir, cubierto hoy, contemplado en la licencia actual
     ("s1", "SentinelOne", "Windows (estaciones y servidores)",
-     "parque=1 AND " + WINDOWS, "en_s1=1 AND edr != 'Desinstalado'", True),
+     "parque=1 AND " + WINDOWS + " AND " + "COALESCE(edr,'') != 'No compatible'", "en_s1=1 AND edr != 'Desinstalado'", True),
     ("patch", "Patch Manager", "Windows (estaciones y servidores)",
-     "parque=1 AND " + WINDOWS, "en_patch=1", True),
+     "parque=1 AND " + WINDOWS + " AND " + "COALESCE(parches,'') != 'Sin actualizaciones'", "en_patch=1", True),
     ("s1-linux", "SentinelOne", "Linux (hoy no contemplado)",
      "parque=1 AND " + LINUX, "en_s1=1 AND edr != 'Desinstalado'", False),
     ("patch-linux", "Patch Manager", "Linux (hoy no contemplado)",
@@ -317,7 +327,7 @@ def licencias_contratadas(con, cfg=None):
             reportan = q(f"SELECT COUNT(*) {base} AND r.ultimo_contacto >= ?", limite)
             sin_fecha = q(f"SELECT COUNT(*) {base} AND r.ultimo_contacto IS NULL")
             equipos_ag = q(f"SELECT COUNT(DISTINCT r.clave) {base}")
-            necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {CAT_TIPO[tipo]}")
+            necesarias = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {CAT_TIPO[tipo]} AND {NECESITA[herr]}")
             linux = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {LINUX} AND {CAT_TIPO[tipo]}")
             recuperables = q(f"SELECT COUNT(*) FROM equipos WHERE {AGENTE[herr]} AND {CAT_TIPO[tipo]} AND COALESCE(parque,0)=0")
             contratadas, consola = c.get("contratadas"), c.get("en_uso_consola")
@@ -383,6 +393,9 @@ def parque(con, cfg):
         "propios": ", ".join(cfg.get("dominios_propios", [])),
     }
     k["pct_dom"] = round(100 * k["en_dominio"] / k["parque"]) if k["parque"] else 0
+    k["soporte"] = {s: q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND soporte=?", s)
+                    for s in ("Con soporte", "Por vencer", "Sin soporte", "Sin definir")}
+    k["soporte"]["sin dato"] = q("SELECT COUNT(*) FROM equipos WHERE parque=1 AND soporte IS NULL")
     fuera_por = [dict(r) for r in con.execute(
         "SELECT COALESCE(dominio,'Sin dominio') AS dominio, COUNT(*) AS n FROM equipos WHERE parque=1 AND en_dominio=0 GROUP BY 1 ORDER BY 2 DESC")]
     por_so = [dict(r) for r in con.execute("""
@@ -397,10 +410,13 @@ def parque(con, cfg):
     }
     nec["total"] = nec["windows"] + nec["linux"]
     nec["linux_confirmados"] = nec["linux"] - nec["linux_deducidos"]
-    for herr, cub in (("s1", "en_s1=1 AND edr != 'Desinstalado'"), ("patch", "en_patch=1")):
-        nec[f"{herr}_hoy"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND {cub}")
-        nec[f"{herr}_faltan"] = nec["total"] - nec[f"{herr}_hoy"]
-        nec[f"{herr}_faltan_win"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND NOT ({cub})")
+    for herr, nombre, cub in (("s1", "SentinelOne", "en_s1=1 AND edr != 'Desinstalado'"), ("patch", "Patch Manager", "en_patch=1")):
+        necesita = NECESITA[nombre]
+        nec[f"{herr}_no_necesitan"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND NOT ({necesita})")
+        nec[f"{herr}_necesarias"] = nec["total"] - nec[f"{herr}_no_necesitan"]
+        nec[f"{herr}_hoy"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND ({WINDOWS} OR {LINUX}) AND {necesita} AND {cub}")
+        nec[f"{herr}_faltan"] = nec[f"{herr}_necesarias"] - nec[f"{herr}_hoy"]
+        nec[f"{herr}_faltan_win"] = q(f"SELECT COUNT(*) FROM equipos WHERE parque=1 AND {WINDOWS} AND {necesita} AND NOT ({cub})")
         nec[f"{herr}_faltan_linux"] = nec[f"{herr}_faltan"] - nec[f"{herr}_faltan_win"]
     k["nec"] = nec
     lic = []
@@ -413,8 +429,11 @@ def parque(con, cfg):
     return k, fuera_por, por_so, lic
 
 
-def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que=""):
+def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog=""):
     where, args = ["1=1"], []
+    if sog:
+        where.append("so_grupo=?")
+        args.append(sog)
     if q:
         where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?)")
         args += [f"%{q}%"] * 8
