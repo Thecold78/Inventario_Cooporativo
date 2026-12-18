@@ -44,6 +44,14 @@ Convención: `0.2.x` correcciones, `0.3.0` funciones nuevas. La versión está e
 
 ## 4. Cuando Claude hace cambios
 
+**Directiva (18/12/2026): todo cambio se mide en el impacto global del proyecto**, no solo en el módulo que se toca.
+Antes de subir, Claude revisa y prueba:
+- Todas las pantallas abren (prueba automática por HTTP de cada página y de los CSV).
+- Todos los lugares que usan lo que cambió: nombres de fuentes, columnas de la base, configuración, filtros, hallazgos, exportaciones, menús y botones.
+- La importación completa con todas las bajadas en `raw`, incluidos archivos vacíos, ignorados o con formato distinto.
+- Una base de una versión anterior (que se actualice sola, sin perder datos locales: estados declarados, acciones, licencias, historia).
+- Si algo no se pudo verificar, se avisa explícitamente al entregar.
+
 1. Claude prueba con datos ficticios y sube a GitHub.
 2. Vos corrés `.\inventario.ps1 actualizar` y después `.\inventario.ps1 iniciar`.
 3. Verificás la versión abajo a la izquierda y presionás **Importar ahora** si el cambio afecta los cálculos.
