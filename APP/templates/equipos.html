@@ -32,7 +32,11 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
     <option value="fuera" {{ 'selected' if f.dom=='fuera' }}>Fuera de dominio</option>
     {% if f.dom not in ('', 'en', 'fuera') %}<option selected value="{{ f.dom }}">{{ f.dom }}</option>{% endif %}
   </select>
-  {% if f.sof %}<input type="hidden" name="sof" value="{{ f.sof }}"><span class="filtro-activo">Sistema: <b>{{ f.sof }}</b></span>{% endif %}
+  <select name="sof" onchange="this.form.submit()" data-tip="Filtrar por sistema operativo">
+    <option value="">Sistema: todos</option>
+    {% for s in sistemas %}<option value="{{ s.so }}" {{ 'selected' if f.sof == s.so }}>{{ s.so }} ({{ s.n }})</option>{% endfor %}
+    {% if f.sof and f.sof not in sistemas|map(attribute='so') %}<option value="{{ f.sof }}" selected>{{ f.sof }}</option>{% endif %}
+  </select>
   {% if f.sog %}<input type="hidden" name="sog" value="{{ f.sog }}"><span class="filtro-activo">Soporte de: <b>{{ f.sog }}</b> <a href="/equipos">✕</a></span>{% endif %}
   {% if f.lic %}<input type="hidden" name="lic" value="{{ f.lic }}"><input type="hidden" name="que" value="{{ f.que }}">{% endif %}
   <button class="btn">Filtrar</button>

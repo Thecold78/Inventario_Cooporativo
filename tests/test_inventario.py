@@ -565,11 +565,20 @@ importar.recalcular(con)
 check(soporte.tabla(con)["Windows 10"]["s1_no"] == 1, "recalcular no pisa lo que definió el usuario")
 _h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
 check(_h["so-sin-soporte"] > 0 and _h["so-por-vencer"] > 0 and "so-sin-definir" in _h, "hallazgos de soporte")
+# filtro por sistema operativo en Equipos
+_sis = views.sistemas(con)
+check(_sis and sum(s["n"] for s in _sis) == Qs("SELECT COUNT(*) FROM equipos WHERE so_familia IS NOT NULL"), "filtro Sistema: lista todas las familias con su cantidad")
+_w10 = next(s for s in _sis if s["so"] == "Windows 10")
+check(views.listar_equipos(con, cfg, sof="Windows 10")[0] == _w10["n"], "filtro Sistema: Windows 10 lista la misma cantidad")
+check(views.listar_equipos(con, cfg, sof="Windows 10", cat="Servidor")[0] == 0, "filtro Sistema combinado con categoría")
 # pantallas
 try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
+    _r = cli.get("/equipos?sof=Windows%2010")
+    check(_r.status_code == 200 and 'selected>Windows 10 (' in _r.text, "pantalla Equipos con el filtro Sistema elegido")
+    check(cli.get("/equipos.csv?sof=Windows%2010").text.count("\n") == _w10["n"] + 1, "CSV respeta el filtro Sistema")
     for ruta in ("/soporte", "/equipos?sog=Windows%2010", "/parque", "/", "/equipos.csv?h=so-sin-soporte"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
     r = cli.post("/soporte/guardar", data={"grupo": "VMware ESXi", "modo": "fecha", "fin": "2020-01-01", "patch_no": "1"}, follow_redirects=False)

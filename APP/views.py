@@ -446,6 +446,13 @@ def parque(con, cfg):
     return k, fuera_por, por_so, lic
 
 
+def sistemas(con):
+    """Familias de sistema operativo presentes, con cantidad de equipos (para el filtro de Equipos)."""
+    return [dict(r) for r in con.execute(
+        "SELECT so_familia AS so, COUNT(*) AS n FROM equipos WHERE so_familia IS NOT NULL GROUP BY so_familia "
+        "ORDER BY so_familia LIKE 'Windows Server%' DESC, so_familia LIKE 'Windows%' DESC, so_familia")]
+
+
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog=""):
     where, args = ["1=1"], []
     if sog:
