@@ -15,6 +15,7 @@ import contratos
 import cruce
 import db
 import acciones as acc
+import backup as bkp
 import excepciones as exc
 import importar as imp
 import views
@@ -333,6 +334,18 @@ def ver_parque(request: Request):
         return render(request, "parque.html", ctx(request, con, pagina="parque", k=k, fuera_por=fuera_por, por_so=por_so,
                                                   lic=lic, conc=views.conciliacion(con, cfg), contr=contr,
                                                   herramientas=contratos.HERRAMIENTAS, alcances=contratos.ALCANCES))
+    finally:
+        con.close()
+
+
+@app.get("/backup", response_class=HTMLResponse)
+def ver_backup(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        return render(request, "backup.html", ctx(request, con, pagina="backup", b=bkp.resumen(con, cfg),
+                                                  cfg_proxies=", ".join(cfg.get("backup_proxies", ["MGCHBACKUP"])),
+                                                  cfg_dias=cfg.get("dias_historial_backup", 120)))
     finally:
         con.close()
 

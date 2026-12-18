@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block titulo %}Backup{% endblock %}
+{% block contenido %}
+{% macro edad(h) -%}{% if h is none %}sin punto{% elif h < 48 %}hace {{ h }} h{% else %}hace {{ (h / 24)|round(0, 'floor')|int }} días{% endif %}{%- endmacro %}
+<div class="cab"><div><h1>Backup</h1><div class="sub">Estado del backup de cada VM según Veeam ONE{% if b.foto_fecha %} (bajada Protected VMs del {{ b.foto_fecha }}){% endif %}. Objetivo: un backup correcto cada <b>{{ b.rpo }} h</b>; crítico a partir de <b>{{ b.critico }} h</b> (se cambia en config.json).</div></div></div>
+{% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos. Importá las bajadas desde <a href="/importar">Importar</a>.</div>{% else %}
+
+<div class="kpis">
+  <a class="kpi" href="#problemas"><div class="et">VMs evaluadas<span class="info" data-tip="VMs a las que se les exige backup (encendidas y apagadas), sin contar registros viejos de reinstalados ni dados de baja.">i</span></div><div class="v">{{ b.total }}</div><div class="d">{{ b.rangos.excluido }} excluidas por infra</div></a>
+  <a class="kpi" href="#problemas"><div class="et">Dentro del objetivo<span class="info" data-tip="Último punto de restauración de hace {{ b.rpo }} h o menos, respecto de la fecha de la bajada.">i</span></div><div class="v" style="color:var(--ok)">{{ b.rangos.ok }}</div><div class="d">{{ b.pct_ok }}% · ≤ {{ b.rpo }} h</div></a>
+  <a class="kpi" href="#problemas"><div class="et">Atrasadas</div><div class="v" style="color:var(--adv)">{{ b.rangos.atrasado }}</div><div class="d">entre {{ b.rpo }} y {{ b.critico }} h</div></a>
+  <a class="kpi" href="#problemas"><div class="et">Críticas</div><div class="v" style="color:var(--crit)">{{ b.rangos.critico }}</div><div class="d">más de {{ b.critico }} h</div></a>
+  <a class="kpi" href="/equipos?h=vm-sin-backup"><div class="et">Sin backup<span class="info" data-tip="No tienen ningún punto de restauración: no están en un job o Veeam las informa sin backup.">i</span></div><div class="v" style="color:var(--crit)">{{ b.rangos.sin }}</div><div class="d">sin punto de restauración</div></a>
+  <a class="kpi" href="#proxies"><div class="et">Por agente<span class="info" data-tip="Proxies de backup ({{ b.proxies|length }}): se respaldan con Veeam Agent sólo una unidad. Sin datos del agente todavía.">i</span></div><div class="v">{{ b.rangos.agente }}</div><div class="d">proxies sin datos del agente</div></a>
+</div>
+
+<div class="grilla g2">
+  <div class="tarjeta">
+    <h2>Evolución</h2>
+    {% if b.tendencia|length >= 2 %}
+    <p class="nota">% de VMs con backup correcto por día · fuente: {{ b.origen_tendencia }}.</p>
+    <div class="leyenda"><span><i class="s-ok"></i>✔ OK</span><span><i class="s-prob"></i>! Advertencia</span><span><i class="s-falta"></i>✘ Fallido / sin backup</span></div>
+    <div class="evol">
+      {% for t in b.tendencia %}<div class="col" data-tip="{{ t.dia[8:10] }}/{{ t.dia[5:7] }}: {{ t.ok }} OK, {{ t.adv }} con advertencia, {{ t.fallo }} fallidas o sin backup, de {{ t.total }} ({{ t.pct }}% OK)">
+        <div class="pila"><span class="s-falta" style="height:{{ t.p_fallo }}%"></span><span class="s-prob" style="height:{{ t.p_adv }}%"></span><span class="s-ok" style="height:{{ t.p_ok }}%"></span></div>
+        <small>{{ t.dia[8:10] }}/{{ t.dia[5:7] }}</small></div>{% endfor %}
+    </div>
+    {% else %}
+    <p class="nota">Todavía no hay historia para graficar. Se arma sola de dos maneras:</p>
+    <ul class="nota" style="margin-top:0">
+      <li><b>Fotos propias:</b> cada vez que importás una bajada Protected VMs nueva se guarda el estado de ese día ({{ b.n_fotos }} hasta ahora). Con importar todos los días, en una semana ya hay tendencia.</li>
+      <li><b>Historia de Veeam ONE:</b> el reporte Workload Protection History (30 días) la trae completa de una vez. Ver "Fuentes" abajo.</li>
+    </ul>
+    {% endif %}
+  </div>
+  <div class="tarjeta">
+    <h2>Estado según Veeam</h2>
+    <table class="conc">
+      {% for est, n in b.estados|dictsort %}<tr><td><span class="chip {{ 'ok' if est == 'OK' else ('na' if est in ('Excluido','Por agente (sin datos)') else ('falta' if est == 'Falta' else 'prob')) }}">{{ 'Sin backup' if est == 'Falta' else est }}</span></td><td class="num">{{ n }}</td></tr>{% endfor %}
+    </table>
+    <p class="nota">Antigüedad del último punto: ≤ {{ b.rpo }} h <b>{{ b.rangos.ok }}</b> · {{ b.rpo }}–{{ b.critico }} h <b>{{ b.rangos.atrasado }}</b> · más de {{ b.critico }} h <b>{{ b.rangos.critico }}</b> · sin punto <b>{{ b.rangos.sin }}</b>.</p>
+  </div>
+</div>
+
+<h2 id="problemas" style="margin:22px 0 10px">VMs a revisar ({{ b.problemas|length }})</h2>
+<p class="nota">Fuera del objetivo, con estado distinto de OK o que fallan seguido ({{ b.seguidas }} o más). Las que fallan seguido van primero.</p>
+<div class="tabla-wrap" style="max-height:560px"><table>
+<tr><th>Equipo</th><th>Estado</th><th>Último punto</th><th>Fallas seguidas<span class="info" data-tip="Con historia de Veeam: días seguidos sin sesión OK. Sin ella: importaciones seguidas sin backup OK.">i</span></th><th>Puntos</th><th>Job(s)</th><th>Motivo</th><th>VM</th></tr>
+{% for d in b.problemas %}<tr>
+<td><a href="/equipo/{{ d.clave|urlencode }}"><b>{{ d.clave }}</b></a>{% if d.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag">⏻ {{ d.vm_estado|lower }}</span>{% endif %}</td>
+<td><span class="chip {{ 'ok' if d.backup == 'OK' else ('falta' if d.backup == 'Falta' else 'prob') }}">{{ 'Sin backup' if d.backup == 'Falta' else d.backup }}</span></td>
+<td style="white-space:nowrap"><span class="{{ 'rojo' if d.rango in ('critico','sin') else ('ambar' if d.rango == 'atrasado') }}">{{ edad(d.horas) }}</span>{% if d.ult %}<br><small style="color:var(--tx3)">{{ d.ult|fecha }}</small>{% endif %}</td>
+<td>{% if d.racha %}<span class="{{ 'chip falta' if d.falla_seguido }}" data-tip="{{ d.racha_fuente }}">{{ d.racha }}</span>{% else %}—{% endif %}{% if d.ult_ok %}<br><small style="color:var(--tx3)">último OK {{ d.ult_ok[8:10] }}/{{ d.ult_ok[5:7] }}</small>{% endif %}</td>
+<td>{{ d.puntos or '—' }}</td>
+<td style="font-size:12.5px">{{ d.jobs|join(', ') or '—' }}</td>
+<td style="font-size:12.5px;max-width:260px">{{ d.motivo_veeam or '' }}</td>
+<td style="font-size:12.5px">{{ d.vm_nombre or '' }}</td>
+</tr>{% else %}<tr><td colspan="8" class="vacio">Todas las VMs evaluadas tienen backup dentro del objetivo.</td></tr>{% endfor %}
+</table></div>
+
+<h2 style="margin:22px 0 10px">Por job</h2>
+<div class="tabla-wrap" style="max-height:420px"><table>
+<tr><th>Job</th><th class="c">VMs</th><th class="c">OK</th><th class="c">Con problema</th><th>Punto más viejo</th><th>Historia (Job History)</th></tr>
+{% for j in b.jobs %}<tr><td><b>{{ j.job }}</b></td><td class="c">{{ j.vms if j.vms is not none else '—' }}</td><td class="c">{{ j.ok if j.ok is not none else '—' }}</td>
+<td class="c">{% if j.prob %}<span class="chip prob">{{ j.prob }}</span>{% elif j.prob is none %}—{% else %}0{% endif %}</td>
+<td>{{ edad(j.peor) if j.peor is not none else '—' }}</td>
+<td>{% if j.h_sesiones %}{{ j.h_pct }}% OK en {{ j.h_sesiones }} sesiones · última {{ j.h_ultima|fecha }} <span class="chip {{ 'ok' if j.h_estado == 'OK' else 'prob' }}">{{ j.h_estado }}</span>{% else %}<span style="color:var(--tx3)">sin historia</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="vacio">No hay jobs en la bajada.</td></tr>{% endfor %}
+</table></div>
+
+<h2 id="proxies" style="margin:22px 0 10px">Proxies de backup (Veeam Agent)</h2>
+<p class="nota">VMs cuyo nombre empieza por {{ cfg_proxies }}: se respaldan con Veeam Agent sólo una unidad (ej. B:). Vale la última sesión del reporte Agent Backup Job and Policy History.</p>
+<div class="tabla-wrap"><table><tr><th>Equipo</th><th>Estado del control</th><th>Última sesión del agente</th></tr>
+{% for x in b.proxies %}<tr><td><a href="/equipo/{{ x.clave|urlencode }}"><b>{{ x.clave }}</b></a></td><td><span class="chip {{ 'ok' if x.backup == 'OK' else ('na' if x.backup in ('Por agente (sin datos)','No evaluado') else 'prob') }}">{{ x.backup }}</span></td>
+<td>{% if x.agente_estado %}<span class="chip {{ 'ok' if x.agente_estado == 'OK' else 'prob' }}">{{ x.agente_estado }}</span> {{ x.agente_inicio|fecha }}{% else %}<span style="color:var(--tx3)">sin datos del agente</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="vacio">No hay equipos que coincidan con el patrón de proxies.</td></tr>{% endfor %}</table></div>
+
+<h2 style="margin:22px 0 10px">Fuentes de la historia</h2>
+<div class="tabla-wrap"><table><tr><th>Reporte de Veeam ONE</th><th>Sesiones guardadas</th><th>Período cubierto</th><th>Última importación</th></tr>
+{% for f in b.fuentes %}<tr><td><b>{{ f.nombre }}</b></td><td>{{ f.sesiones }}</td><td>{% if f.desde %}{{ f.desde|fecha }} → {{ f.hasta|fecha }}{% else %}—{% endif %}</td>
+<td>{% if not f.cargado %}<span style="color:var(--tx3)">no importado todavía</span>{% else %}{{ f.ultimas_sesiones }} sesiones{% if f.ultimo_periodo %} · {{ f.ultimo_periodo }}{% endif %}{% if f.aviso %}<br><span class="chip prob" data-tip="{{ f.aviso }}">! Veeam ONE avisa datos desactualizados</span>{% endif %}{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="nota">Cómo exportarlos: ver docs/FUENTES.md. Las sesiones se acumulan entre importaciones (se guardan {{ cfg_dias }} días), así la historia crece aunque cada reporte cubra 30 días.</p>
+{% endif %}
+{% endblock %}

@@ -16,6 +16,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import acciones
+import backup
+import backup as backup_mod
 import db
 import excepciones as exc_mod
 
@@ -221,8 +223,20 @@ FIRMAS = [
 ]
 
 
+def nombre_fuente(fuente):
+    return db.FUENTES[fuente][0] if fuente in db.FUENTES else backup.NOMBRES.get(fuente, fuente)
+
+
 def detectar(path: Path):
     if path.suffix.lower() == ".xlsx":
+        try:
+            hist = backup.tipo_reporte(path)   # reportes de historia de Veeam ONE
+            if hist == "ignorar":
+                return None, [], ["Job History de Veeam Backup for Microsoft 365: no se usa (es backup de correo, no de equipos)"]
+            if hist:
+                return hist, backup.leer_historia(path), []
+        except Exception as e:  # noqa
+            return None, [], [f"no se pudo leer el Excel: {e}"]
         try:
             filas = leer_veeam(path)
             if filas:
@@ -626,6 +640,13 @@ def reconstruir_equipos(con, cfg):
             backup = "Falta"
         else:
             backup = "Falta" if not cfg.get("backup_solo_virtuales", True) else "No evaluado"
+        # Proxies de backup (MGCHBACKUPxx): se respaldan con Veeam Agent sólo una unidad; vale la última sesión del agente
+        if backup_mod.es_proxy(clave, cfg):
+            est_ag, _ = backup_mod.estado_agente(con, clave)
+            if est_ag:
+                backup = est_ag
+            elif backup == "Falta":
+                backup = "Por agente (sin datos)"
 
         # Alcance de EDR y parches: Windows = obligatorio; Linux = no contemplado hoy (a cubrir);
         # appliances / otros sistemas = no aplica. Una VM sin sistema informado se toma como appliance.
@@ -679,7 +700,7 @@ def reconstruir_equipos(con, cfg):
             e = estados[c]
             if e == "Falta":
                 faltan.append(c)
-            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido", "Sin asignar"):
+            elif e not in ("OK", "No evaluado", "No contemplado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)"):
                 problemas.append(f"{c}: {e}")
 
         if "ad" not in f:
@@ -761,6 +782,9 @@ def reconstruir_equipos(con, cfg):
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
             hostname, vm_nombre, ou, sin_uso, ultimo_usuario))
     acciones.verificar(con)   # acciones pendientes que la bajada ya confirma
+    imp_veeam = con.execute("SELECT mtime FROM importaciones WHERE fuente='veeam'").fetchone()
+    if imp_veeam:   # foto del estado de backup con la fecha de la bajada Protected VMs
+        backup_mod.guardar_foto(con, datetime.fromtimestamp(imp_veeam[0]).strftime("%Y-%m-%d"))
 
 
 _SERIE_NOMBRE = re.compile(r"^([A-Z0-9]{6,})-([A-Z]{1,3})$")
@@ -811,23 +835,33 @@ def importar(solo_diagnostico=False):
     archivos = archivos_raw()
     if not archivos:
         log.append("!! No hay archivos en raw.")
-    elegidos = {}
+    elegidos, ignorados = {}, []
     for p in archivos:
         fuente, filas, avisos = detectar(p)
         rel = str(p.relative_to(db.RAW))
         if not fuente:
             log.append(f"!! {rel}: se ignora ({'; '.join(avisos)})")
+            ignorados.append(p)
             continue
         if fuente in elegidos:
-            log.append(f"   {db.FUENTES[fuente][0]}: hay más de un archivo; se usa el más reciente ({p.name}), se descarta {elegidos[fuente][0].name}")
+            log.append(f"   {nombre_fuente(fuente)}: hay más de un archivo; se usa el más reciente ({p.name}), se descarta {elegidos[fuente][0].name}")
         elegidos[fuente] = (p, filas)
 
     if solo_diagnostico:
         for fuente, (p, filas) in elegidos.items():
+            if fuente in backup.NOMBRES:
+                ses, info = filas
+                log.append(f"OK {nombre_fuente(fuente)}: {p.name}: {len(ses)} sesiones"
+                           + (f" · período {info['periodo']}" if info.get("periodo") else "")
+                           + (" · el reporte dice 'No data available'" if info.get("sin_datos") else ""))
+                if info.get("aviso"):
+                    log.append(f"   Aviso de Veeam ONE: {info['aviso']}")
+                continue
             regs = PARSERS[fuente](filas, cfg)
             sin_nombre = sum(1 for r in regs if not r["clave_origen"])
             log.append(f"OK {db.FUENTES[fuente][0]:<17} {p.name}: {len(filas)} filas leídas, {len(regs)} registros, {sin_nombre} sin nombre")
         faltan = [v[0] for k, v in db.FUENTES.items() if k not in elegidos]
+        faltan += [v for k, v in backup.NOMBRES.items() if k not in elegidos]
         if faltan:
             log.append("   Sin archivo: " + ", ".join(faltan))
         if "veeam" in elegidos:
@@ -852,6 +886,22 @@ def importar(solo_diagnostico=False):
     con = db.conectar()
     try:
         for fuente, (p, filas) in elegidos.items():
+            if fuente in backup.NOMBRES:   # historia de Veeam ONE: se acumula en su propia tabla
+                ses, info = filas
+                nuevas = backup.guardar_sesiones(con, fuente, ses, info)
+                st = p.stat()
+                con.execute("INSERT OR REPLACE INTO importaciones VALUES (?,?,?,?,?,?,?)",
+                            (fuente, str(p.relative_to(db.RAW)), st.st_size, st.st_mtime, len(ses),
+                             datetime.now().strftime("%Y-%m-%d %H:%M"), info.get("aviso")))
+                if ses:
+                    log.append(f"OK {nombre_fuente(fuente)}: {p.name}: {len(ses)} sesiones ({nuevas} nuevas)")
+                else:
+                    log.append(f"!! {nombre_fuente(fuente)}: {p.name} no trae sesiones"
+                               + (" (el reporte dice 'No data available')" if info.get("sin_datos") else "")
+                               + "; se conserva la historia anterior")
+                if info.get("aviso"):
+                    log.append(f"   Aviso de Veeam ONE: {info['aviso']} Revisar la recolección de datos en Veeam ONE.")
+                continue
             regs = [r for r in PARSERS[fuente](filas, cfg) if r["clave_origen"]]
             nombre = db.FUENTES[fuente][0]
             if not regs:
@@ -869,6 +919,11 @@ def importar(solo_diagnostico=False):
                         (fuente, str(p.relative_to(db.RAW)), st.st_size, st.st_mtime, len(regs),
                          datetime.now().strftime("%Y-%m-%d %H:%M"), None))
             log.append(f"OK {nombre:<17} {p.name}: {len(regs)} registros")
+        for p in ignorados:   # se anotan para que no figuren como bajada nueva hasta que cambien
+            st = p.stat()
+            rel = str(p.relative_to(db.RAW))
+            con.execute("INSERT OR REPLACE INTO importaciones VALUES (?,?,?,?,?,?,?)",
+                        ("ignorado:" + rel, rel, st.st_size, st.st_mtime, 0, datetime.now().strftime("%Y-%m-%d %H:%M"), "ignorado"))
         resolver_claves(con)
         reconstruir_equipos(con, cfg)
         con.commit()

@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.16.0"
+VERSION = "0.17.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -30,6 +30,11 @@ CONFIG_DEFECTO = {
     "ou_sistema": {"linux": "Linux"},
     "ou_sin_uso": ["sin asignar"],
     "dias_uso_reciente": 7,
+    "backup_rpo_horas": 24,
+    "backup_rpo_critico_horas": 48,
+    "backup_fallas_seguidas": 3,
+    "backup_proxies": ["MGCHBACKUP"],
+    "dias_historial_backup": 120,
     "excluir_plantillas_vcenter": True,
 }
 
@@ -139,7 +144,9 @@ def conectar() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.executescript(ESQUEMA)
     import acciones   # tablas de acciones pendientes (import local: acciones usa db)
+    import backup
     acciones.preparar(con)
+    backup.preparar(con)
     cols = {r[1] for r in con.execute("PRAGMA table_info(equipos)")}
     for col, tipo in NUEVAS_COLUMNAS:   # base creada con una versión anterior
         if col not in cols:

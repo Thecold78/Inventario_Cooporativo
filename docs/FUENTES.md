@@ -75,6 +75,8 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
 - **Workload Protection History**: en Columns se pueden elegir campos. Los que usa la app: Object Name, Platform, Job Name, Job Type, Backup Server, Start Time, Finish Time, Duration, Backup Proxy, Target Name, Data Read GB, Data Transferred GB, Actual Total Backup Size GB, # of Restore Points, **Backup Status**, **Failure Reason**. Summary trae una tabla por día (Date, sesiones, exitosas, con advertencia, fallidas).
 - **Job History**: Summary + Details por sesión de job.
 - **Agent Backup Job and Policy History**: Summary + Details por sesión del agente (proxies MGCHBACKUPxx, unidad B:).
+- **Cómo los usa la app (v0.17.0):** se reconocen por el título (no por el nombre del archivo) y sus sesiones se **acumulan** en la base local sin duplicar; un reporte vacío no borra lo anterior. El Job History de Microsoft 365 se ignora.
+- **Agent Backup Job and Policy History:** el formato de su detalle se armó según la documentación de Veeam, porque la primera exportación vino vacía. Con la primera exportación con datos, verificar que tome el nombre del equipo (columna Computer / Object Name) y el estado.
 - **Período:** elegir *Past 30 days* o un rango de 30 días (no "Current week" / "Past week").
 - **Aviso visto en la primera exportación:** "The report data might be outdated for the following backup servers: <servidor de backup>" y los tres reportes salieron **sin datos** (0 sesiones). Significa que Veeam ONE no está recolectando datos de ese servidor de Backup & Replication: revisar las alarmas de Veeam ONE y la conexión con el servidor antes de volver a exportar. El reporte Protected VMs no se ve afectado (sí trae datos): el problema es solo de los reportes de historia.
 

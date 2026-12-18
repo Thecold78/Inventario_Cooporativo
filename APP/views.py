@@ -13,7 +13,7 @@ CONTROLES = [("EDR", "edr", "SentinelOne"), ("Parches", "parches", "Patch Manage
              ("Alerta", "alerta", "Nagios"), ("Backup", "backup", "Veeam")]
 
 OK = {"OK", "Activo", "Encendida"}
-NEUTRO = {"No evaluado", "No aplica", "Excluido", "Sin asignar"}
+NEUTRO = {"No evaluado", "No aplica", "Excluido", "Sin asignar", "Por agente (sin datos)"}
 NO_CONTEMPLADO = {"No contemplado"}
 FALTA = {"Falta", "No está"}
 

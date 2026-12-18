@@ -404,4 +404,56 @@ movs = [h["movimiento"] for h in acciones.historial(con, "STOCKDEMO01")]
 check(movs[0] == "Resuelta según la bajada" and "Registrada" in movs and "Actualizada" in movs, "historial de la acción")
 con.close()
 
+# 7) módulo de backup: historia de Veeam ONE, fotos propias y proxies con agente
+import backup  # noqa: E402
+con = db.conectar()
+check(con.execute("SELECT COUNT(DISTINCT fecha) FROM backup_fotos").fetchone()[0] == 1, "foto propia del backup al importar Protected VMs")
+r0 = backup.resumen(con, db.cargar_config())
+check(r0["total"] > 0 and sum(r0["rangos"].values()) == len(r0["filas"]), "backup: cada VM cae en un rango de antigüedad")
+check(r0["rangos"]["ok"] > 0 and r0["rangos"]["sin"] > 0, "backup: hay VMs dentro del objetivo y sin backup")
+# un proxy: VM de vCenter que no está en Protected VMs
+proxy = con.execute("SELECT clave FROM equipos WHERE virtual=1 AND en_veeam=0 AND backup='Falta' AND vm_estado='Encendida' ORDER BY clave LIMIT 1").fetchone()[0]
+vms_ok = [r[0] for r in con.execute("SELECT nombre FROM registros WHERE fuente='veeam' ORDER BY nombre LIMIT 6")]
+cfg_txt = json.loads((T / "config.json").read_text(encoding="utf-8"))
+cfg_txt["backup_proxies"] = [proxy]
+(T / "config.json").write_text(json.dumps(cfg_txt), encoding="utf-8")
+importar.recalcular(con)
+check(con.execute("SELECT backup FROM equipos WHERE clave=?", (proxy,)).fetchone()[0] == "Por agente (sin datos)", "proxy sin datos del agente: no es brecha")
+check("Backup" not in (con.execute("SELECT faltantes FROM equipos WHERE clave=?", (proxy,)).fetchone()[0] or ""), "proxy: el backup no figura como faltante")
+con.close()
+# reportes de historia vacíos (como el primero real): no rompen, avisan y no borran nada
+datos_prueba.generar_historia(T / "raw", vms_ok, vms_ok[0], proxy, vacio=True)
+log = importar.importar()
+check(any("No data available" in x for x in log) and any("Aviso de Veeam ONE" in x for x in log), "reportes vacíos: lo avisa en la importación")
+check(any("Microsoft 365" in x for x in log), "Job History de Microsoft 365: se ignora con aviso")
+con = db.conectar()
+check(con.execute("SELECT COUNT(*) FROM veeam_sesiones").fetchone()[0] == 0, "reportes vacíos: sin sesiones")
+check(not [x for x in importar.cambios_pendientes(con) if x.endswith(".xlsx")], "reportes vacíos e ignorados: quedan registrados, no figuran como bajada nueva")
+check(backup.resumen(con, db.cargar_config())["fuentes"][0]["aviso"], "pantalla: muestra el aviso de datos desactualizados")
+con.close()
+# reportes con datos
+import time  # noqa: E402
+time.sleep(1.1)
+datos_prueba.generar_historia(T / "raw", vms_ok, vms_ok[0], proxy)
+log = importar.importar()
+con = db.conectar()
+n_wph = con.execute("SELECT COUNT(*) FROM veeam_sesiones WHERE fuente='veeam_wph'").fetchone()[0]
+check(n_wph == 60, "Workload Protection History: 6 VMs × 10 días")
+check(con.execute("SELECT COUNT(*) FROM veeam_sesiones WHERE fuente='veeam_jobs'").fetchone()[0] == 20, "Job History: 2 jobs × 10 días, sin encabezados repetidos")
+check(con.execute("SELECT COUNT(*) FROM veeam_sesiones WHERE fuente='veeam_agent'").fetchone()[0] == 10, "Agent history: 10 sesiones")
+check(con.execute("SELECT backup FROM equipos WHERE clave=?", (proxy,)).fetchone()[0] == "OK", "proxy: OK según la última sesión del agente")
+r1 = backup.resumen(con, db.cargar_config())
+check(len(r1["tendencia"]) == 10 and r1["origen_tendencia"].startswith("Workload"), "tendencia diaria desde la historia de Veeam")
+check(r1["tendencia"][-1]["fallo"] == 1 and r1["tendencia"][0]["fallo"] == 0, "tendencia: la VM que falla aparece los últimos días")
+mala = [d for d in r1["filas"] if d["racha"] >= 4]
+check(len(mala) == 1 and mala[0]["falla_seguido"] and mala[0] in r1["problemas"], "falla seguido: 4 días sin OK, primera en la lista a revisar")
+jh = [j for j in r1["jobs"] if j["job"] == "JOB_DEMO_Backup_copy"][0]
+check(jh["h_sesiones"] == 10 and jh["h_estado"] == "Advertencia", "por job: historia de Job History")
+# volver a importar el mismo período no duplica; las sesiones se acumulan
+time.sleep(1.1)
+(T / "raw" / "Workload_Protection_History.xlsx").touch()
+importar.importar()
+check(con.execute("SELECT COUNT(*) FROM veeam_sesiones WHERE fuente='veeam_wph'").fetchone()[0] == 60, "reimportar el mismo período no duplica sesiones")
+con.close()
+
 print(f"OK: {ok} pruebas pasaron (versión {db.VERSION})")

@@ -215,3 +215,13 @@ nav a .badge{margin-left:auto;background:var(--acento);color:#fff;border-radius:
   border:1px solid var(--acento);border-radius:10px;background:var(--sup)}
 .accion-form{display:contents}
 .masivo[hidden]{display:none}
+
+/* Backup */
+.evol{display:flex;align-items:flex-end;gap:4px;height:170px;padding-top:6px}
+.evol .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;min-width:10px}
+.evol .pila{flex:1;width:100%;max-width:28px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.evol .pila span{display:block;width:100%}
+.evol .pila span:last-child{border-radius:0 0 3px 3px}
+.evol .pila span:first-child{border-radius:3px 3px 0 0}
+.evol small{font-size:10.5px;color:var(--tx3)}
+.rojo{color:var(--crit);font-weight:600}.ambar{color:var(--adv);font-weight:600}

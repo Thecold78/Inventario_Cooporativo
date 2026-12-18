@@ -210,5 +210,79 @@ def generar(raw):
     return sorted(p.name for p in RAW.iterdir())
 
 
+def _cabecera_reporte(ws, titulo, periodo, aviso=None):
+    if aviso:
+        ws["B2"] = aviso
+    ws["B3"] = titulo; ws["B5"] = "Description"; ws["B6"] = "Reporte de prueba"; ws["B8"] = "Report Parameters"
+    ws["B9"] = "Scope:"; ws["C9"] = "Backup Infrastructure"; ws["B10"] = "Interval:"; ws["C10"] = periodo; ws["B12"] = "Summary"
+
+
+def generar_historia(raw, vms, vm_falla, proxy, vacio=False):
+    """Reportes de historia de Veeam ONE ficticios, con el armado real: hoja 1 con parámetros y resumen,
+    hoja 2 con 'Details' (Workload Protection / Agent); Job History agrupado por servidor y job con encabezados repetidos."""
+    raw = Path(raw)
+    raw.mkdir(parents=True, exist_ok=True)
+    periodo = f"Past 30 days ({(hoy - timedelta(days=30)):%m/%d/%Y} - {hoy:%m/%d/%Y})"
+    aviso = "The report data might be outdated for the following backup servers: demo-backup.\nReview the triggered alarms to narrow down the issue." if vacio else None
+    dias = range(9, -1, -1)
+    # Workload Protection History
+    wb = openpyxl.Workbook(); ws1 = wb.active; _cabecera_reporte(ws1, "Workload Protection History", periodo, aviso)
+    ws2 = wb.create_sheet(); ws2["B2"] = "Details"
+    if vacio:
+        ws2["B3"] = "No data available"
+    else:
+        enc = ["Object Name", "Platform", "Job Name", "Job Type", "Backup Server", "Start Time", "Finish Time", "Duration",
+               "Backup Status", "Failure Reason", "Data Transferred, GB", "Actual Total Backup Size, GB", "# of Restore Points"]
+        for i, h in enumerate(enc):
+            ws2.cell(4, 2 + i, h)
+        r = 5
+        for d in dias:
+            for vm in vms:
+                ini = (hoy - timedelta(days=d)).replace(hour=1, minute=30, second=0, microsecond=0)
+                falla = vm == vm_falla and d <= 3
+                vals = [vm, "VMware", "JOB_DEMO_Backup", "Backup", "demo-backup", ini, ini + timedelta(minutes=20), "00:20:00",
+                        "Failed" if falla else "Success", "Error de prueba: snapshot" if falla else None, 1.5, 40.2, 11]
+                for i, v in enumerate(vals):
+                    if v is not None: ws2.cell(r, 2 + i, v)
+                r += 1
+    wb.save(raw / "Workload_Protection_History.xlsx")
+    # Job History (agrupado: servidor, job, encabezado repetido, filas)
+    wb = openpyxl.Workbook(); ws = wb.active; _cabecera_reporte(ws, "Job History", periodo, aviso)
+    ws["B14"] = "Details"; r = 16
+    if not vacio:
+        for job in ("JOB_DEMO_Backup", "JOB_DEMO_Backup_copy"):
+            ws.cell(r, 2, "demo-backup"); r += 1
+            ws.cell(r, 2, job); r += 1
+            for i, h in enumerate(["Backup Server", "Job Name", "Job Type", "Status", "Objects Processed", "Backup Type",
+                                   "Start Time", "Duration", "Transferred (GB)", "Total Backup Size (GB)"]):
+                ws.cell(r, 2 + i, h)
+            r += 1
+            for d in dias:
+                ini = (hoy - timedelta(days=d)).replace(hour=1, minute=0, second=0, microsecond=0)
+                st = "Warning" if job.endswith("copy") and d == 0 else "Success"
+                for i, v in enumerate(["demo-backup", job, "Backup", st, len(vms), "Incremental", ini, "00:45:00", 12.5, 820.0]):
+                    ws.cell(r, 2 + i, v)
+                r += 1
+    wb.save(raw / "Job_History.xlsx")
+    # Agent Backup Job and Policy History
+    wb = openpyxl.Workbook(); ws1 = wb.active; _cabecera_reporte(ws1, "Agent Backup Job and Policy History", periodo, aviso)
+    ws2 = wb.create_sheet(); ws2["B2"] = "Details"
+    if vacio:
+        ws2["B3"] = "No data available"
+    else:
+        for i, h in enumerate(["Job/Policy Name", "Computer", "Status", "Start Time", "End Time", "Transferred (GB)"]):
+            ws2.cell(4, 2 + i, h)
+        r = 5
+        for d in dias:
+            ini = (hoy - timedelta(days=d)).replace(hour=2, minute=0, second=0, microsecond=0)
+            for i, v in enumerate(["AGENT_DEMO_B", proxy, "Success", ini, ini + timedelta(minutes=10), 3.1]):
+                ws2.cell(r, 2 + i, v)
+            r += 1
+    wb.save(raw / "Agent_Backup_Job_and_Policy_History.xlsx")
+    # Job History de Microsoft 365: se ignora
+    wb = openpyxl.Workbook(); ws = wb.active; _cabecera_reporte(ws, "Job History (Veeam Backup for Microsoft 365)", periodo)
+    wb.save(raw / "Job_History_M365.xlsx")
+
+
 if __name__ == "__main__":
     generar(sys.argv[1])
