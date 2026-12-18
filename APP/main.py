@@ -366,8 +366,13 @@ def importar_ver(request: Request):
         archivos = []
         for p in imp.archivos_raw():
             fuente, filas, avisos = imp.detectar(p)
-            archivos.append({"nombre": str(p.relative_to(db.RAW)), "fuente": db.FUENTES[fuente][0] if fuente else None,
-                             "aviso": "; ".join(avisos), "filas": len(filas)})
+            if fuente in bkp.NOMBRES:   # reporte de historia de Veeam: (sesiones, info)
+                ses, info = filas
+                n, aviso = len(ses), ("el reporte no trae sesiones" if not ses else "")
+            else:
+                n, aviso = len(filas), "; ".join(avisos)
+            archivos.append({"nombre": str(p.relative_to(db.RAW)), "fuente": imp.nombre_fuente(fuente) if fuente else None,
+                             "aviso": aviso, "filas": n})
         return render(request, "importar.html", ctx(
             request, con, pagina="importar", archivos=archivos, log=ULTIMO_LOG["lineas"], raw=str(db.RAW)))
     finally:

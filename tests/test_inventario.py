@@ -449,6 +449,15 @@ mala = [d for d in r1["filas"] if d["racha"] >= 4]
 check(len(mala) == 1 and mala[0]["falla_seguido"] and mala[0] in r1["problemas"], "falla seguido: 4 días sin OK, primera en la lista a revisar")
 jh = [j for j in r1["jobs"] if j["job"] == "JOB_DEMO_Backup_copy"][0]
 check(jh["h_sesiones"] == 10 and jh["h_estado"] == "Advertencia", "por job: historia de Job History")
+# la pantalla Importar abre con los reportes de historia en raw (antes daba Internal Server Error)
+try:
+    from fastapi.testclient import TestClient
+    import main  # noqa: E402
+    cli = TestClient(main.app)
+    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv"):
+        check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
+except ImportError:
+    print("(sin httpx: se omite la prueba de pantallas por HTTP)")
 # volver a importar el mismo período no duplica; las sesiones se acumulan
 time.sleep(1.1)
 (T / "raw" / "Workload_Protection_History.xlsx").touch()
