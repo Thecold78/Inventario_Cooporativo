@@ -40,7 +40,14 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
   ($_.DistinguishedName -split ",",2)[1]
   }} | Export-Csv "D:\Inventario_ Coporatativo\Entrada\Active_Directory.csv" -NoTypeInformation -Encoding UTF8
   ```
-- La columna `OU` es el DistinguishedName sin el primer tramo (sin `CN=equipo`), por ejemplo `OU=Sin_Asignar,OU=...,DC=...`. La app la convierte en ruta legible.
+- La columna `OU` es el DistinguishedName sin el primer tramo (sin `CN=equipo`), por ejemplo `OU=VMware,OU=Server_Sucursales,DC=...`: **incluye todas las sub-OU**. La app la muestra como ruta legible de arriba hacia abajo (`Server_Sucursales / VMware`) y sus reglas (sin asignar, Linux por OU) miran cada nivel.
+- **Versión recomendada del script** (mismo resultado, contempla nombres con coma escapada `\,` y guarda directo en raw):
+  ```powershell
+  Get-ADComputer -Filter * -Properties Description,OperatingSystem,OperatingSystemVersion,LastLogonDate,Enabled,DistinguishedName |
+  Select-Object Name, Description, OperatingSystem, OperatingSystemVersion, LastLogonDate, Enabled,
+    @{Name="OU";Expression={ $_.DistinguishedName -replace '^CN=.*?(?<!\\),','' }} |
+  Export-Csv "D:\Inventario_cooporativo\raw\Active_Directory.csv" -NoTypeInformation -Encoding UTF8
+  ```
 - Ojo con la carpeta de salida: el script escribe en `...\Entrada\`; la app lee de `raw\`. Para automatizar, apuntar el Export-Csv a la carpeta `raw` de la app (o copiar el archivo ahí).
 - Columnas que usa la app: `Name`, `OperatingSystem`, `OperatingSystemVersion`, `LastLogonDate`, `Enabled`, `OU`, `Description`.
 - Firma para reconocerla: Name + OperatingSystem + Enabled. Formato de fecha: d/m/aaaa h:mm.
