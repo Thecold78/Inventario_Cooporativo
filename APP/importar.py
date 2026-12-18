@@ -802,7 +802,7 @@ def reconstruir_equipos(con, cfg):
             int("ad" not in f and "vcenter" not in f and not (dominio and not en_dominio)), len(f), vm_estado,
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
-            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso else None, excluidos, baja,
+            ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso and not apagada else None, excluidos, baja,
             hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte_est, soporte_fin, s1_no_compat, sin_parcheo))
     soporte_mod.asegurar_grupos(con, grupos_vistos)   # sistemas nuevos aparecen en la pantalla para definirlos
     acciones.verificar(con)   # acciones pendientes que la bajada ya confirma

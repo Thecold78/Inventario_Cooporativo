@@ -388,6 +388,22 @@ check(con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetcho
 check(db.BAK_PATH.exists(), "se genera copia .bak")
 con.close()
 
+# VMs apagadas: mismo trato sin importar el sistema
+con = db.conectar()
+check(not con.execute("SELECT COUNT(*) FROM equipos WHERE vm_estado IN ('Apagada','Suspendida') AND (a_cubrir IS NOT NULL OR faltantes IS NOT NULL)").fetchone()[0],
+      "VM apagada: sin brechas ni 'a cubrir', sea Windows o Linux")
+_lx = con.execute("SELECT clave FROM equipos WHERE so_familia LIKE 'Linux%' AND en_vcenter=1 AND a_cubrir IS NOT NULL LIMIT 1").fetchone()
+if _lx:   # apagar un Linux de prueba y verificar que deja de figurar "a cubrir"
+    con.execute("UPDATE registros SET estado='Apagada' WHERE fuente='vcenter' AND clave=?", (_lx[0],))
+    con.commit()
+    importar.recalcular(con)
+    check(con.execute("SELECT a_cubrir FROM equipos WHERE clave=?", (_lx[0],)).fetchone()[0] is None, "Linux apagado: deja de figurar 'a cubrir'")
+    con.execute("UPDATE registros SET estado='Encendida' WHERE fuente='vcenter' AND clave=?", (_lx[0],))
+    con.commit()
+    importar.recalcular(con)
+    check(con.execute("SELECT a_cubrir FROM equipos WHERE clave=?", (_lx[0],)).fetchone()[0] is not None, "Linux encendido: vuelve a figurar 'a cubrir'")
+con.close()
+
 # 6) acciones pendientes: se guardan como dato, se cierran a mano o cuando la bajada lo confirma
 import acciones  # noqa: E402
 con = db.conectar()
