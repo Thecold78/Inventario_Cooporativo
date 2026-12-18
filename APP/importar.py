@@ -693,7 +693,7 @@ def reconstruir_equipos(con, cfg):
         vm_encendido = max((json.loads(r["detalle"]).get("Último encendido") for r in f.get("vcenter", [])
                             if json.loads(r["detalle"]).get("Último encendido")), default=None)
         apagada = vm_estado in ("Apagada", "Suspendida")
-        exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", ["Backup"])]
+        exigidos = [c for c in esperados.get(cat, []) if not apagada or c in cfg.get("controles_vm_apagada", [])]
         if clave in reinstalados or baja or sin_uso:   # registro viejo, baja o sin asignar: no se le exige nada
             exigidos = []
         for c in exigidos:
@@ -803,24 +803,43 @@ def serie_fisica(clave, regs):
     return None
 
 
+def guardar_firma(con, cfg):
+    con.execute("CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT)")
+    con.execute("INSERT OR REPLACE INTO app_meta VALUES ('firma', ?)",
+                (db.VERSION + "|" + json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str),))
+
+
 def recalcular(con, cfg=None):
     """Recalcula los equipos con los registros ya importados (sin releer raw)."""
+    cfg = cfg or db.cargar_config()
     resolver_claves(con)
-    reconstruir_equipos(con, cfg or db.cargar_config())
+    reconstruir_equipos(con, cfg)
+    guardar_firma(con, cfg)
     con.commit()
 
 
 def recalcular_si_hace_falta(con, cfg=None):
     """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
     los equipos con los registros ya importados, sin volver a leer raw."""
+    cfg = cfg or db.cargar_config()
     n = con.execute("SELECT COUNT(*) FROM equipos WHERE parque IS NULL OR so_familia IS NULL OR obsoleto IS NULL").fetchone()[0]
-    if db.COLUMNAS_AGREGADAS and con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]:
+    hay = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
+    if db.COLUMNAS_AGREGADAS and hay:
+        n += 1
+    # versión nueva de la aplicación o config.json modificado: las reglas pueden haber cambiado
+    con.execute("CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT)")
+    firma = db.VERSION + "|" + json.dumps(cfg, sort_keys=True, ensure_ascii=False, default=str)
+    previa = con.execute("SELECT v FROM app_meta WHERE k='firma'").fetchone()
+    if hay and (not previa or previa[0] != firma):
         n += 1
     if not n:
+        if not previa:
+            con.execute("INSERT OR REPLACE INTO app_meta VALUES ('firma', ?)", (firma,))
+            con.commit()
         return False
-    cfg = cfg or db.cargar_config()
     resolver_claves(con)
     reconstruir_equipos(con, cfg)
+    con.execute("INSERT OR REPLACE INTO app_meta VALUES ('firma', ?)", (firma,))
     con.commit()
     db.COLUMNAS_AGREGADAS.clear()
     return True
@@ -926,6 +945,7 @@ def importar(solo_diagnostico=False):
                         ("ignorado:" + rel, rel, st.st_size, st.st_mtime, 0, datetime.now().strftime("%Y-%m-%d %H:%M"), "ignorado"))
         resolver_claves(con)
         reconstruir_equipos(con, cfg)
+        guardar_firma(con, cfg)
         con.commit()
         n = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
         log.append("")

@@ -44,8 +44,10 @@ def hallazgos_def(cfg):
     return [
         ("srv-sin-alerta", "Servidores sin monitoreo", "No figuran en Nagios: si se caen, nadie se entera.", "critico",
          "categoria='Servidor' AND alerta='Falta'" + pr),
-        ("vm-sin-backup", "VMs sin backup", "Están en vCenter pero no tienen job en Veeam, o Veeam las informa sin backup.", "critico",
-         "backup='Falta'"),
+        ("vm-sin-backup", "VMs sin backup", "VMs encendidas que están en vCenter pero no tienen job en Veeam, o Veeam las informa sin backup.", "critico",
+         "backup='Falta'" + ("" if "Backup" in cfg.get("controles_vm_apagada", []) else " AND " + PRENDIDA)),
+        ("vm-apagada-sin-backup", "VMs apagadas sin backup", "VMs apagadas o suspendidas sin punto de restauración. No se cuentan como brecha; revisar si alguna debería conservar backup.", "info",
+         "backup='Falta' AND NOT (" + PRENDIDA + ") AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0"),
         ("sin-edr", "Equipos sin SentinelOne", "Servidores y estaciones Windows del parque activo sin agente EDR o con el agente desinstalado.", "critico",
          f"edr IN ('Falta','Desinstalado') AND {usuarios} AND parque=1" + pr),
         ("backup-problema", "Backup fallido, con advertencia o fuera de RPO", "El último job falló, terminó con advertencias o el último punto de restauración es viejo.", "serio",
@@ -66,7 +68,7 @@ def hallazgos_def(cfg):
          "fuera_inventario=1"),
         ("ad-deshabilitado-activo", "Deshabilitados en AD que siguen activos", "Cuenta deshabilitada, pero el equipo sigue en SentinelOne o Patch Manager.", "advertencia",
          "ad_estado='Deshabilitado' AND (en_s1=1 OR en_patch=1)"),
-        ("vm-apagada", "VMs apagadas o suspendidas", "Apagadas en vCenter: sólo se les exige backup. Ordenadas por último encendido (las más viejas primero): revisar si se pueden dar de baja.", "info",
+        ("vm-apagada", "VMs apagadas o suspendidas", "Apagadas en vCenter: no se les exige ningún control (tampoco backup; ver el hallazgo de VMs apagadas sin backup). Ordenadas por último encendido (las más viejas primero): revisar si se pueden dar de baja.", "info",
          "vm_estado IN ('Apagada','Suspendida')"),
         ("ad-inactivo", "Cuentas de equipo inactivas en AD", f"Habilitadas, sin inicio de sesión hace más de {dad} días.", "info",
          "ad_estado='Inactivo'"),
@@ -154,7 +156,7 @@ def cobertura(con, cfg):
             if nombre not in cfg["controles_esperados"].get(cat, []):
                 continue
             ok = prob = falta = 0
-            filtro = (" AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0" if nombre in cfg.get("controles_vm_apagada", ["Backup"])
+            filtro = (" AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0" if nombre in cfg.get("controles_vm_apagada", [])
                       else " AND COALESCE(obsoleto,0)=0 AND COALESCE(baja,0)=0 AND " + PRENDIDA)
             for (e, n) in con.execute(f"SELECT {col}, COUNT(*) FROM equipos WHERE categoria=?{filtro} GROUP BY {col}", (cat,)):
                 c = clase_estado(e)

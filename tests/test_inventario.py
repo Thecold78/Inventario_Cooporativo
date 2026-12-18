@@ -186,7 +186,12 @@ check([e["vm_encendido"] for e in ap_ord] == sorted(e["vm_encendido"] for e in a
 # 4) pantallas (consultas y plantillas)
 cfg = db.cargar_config()
 h = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
-check(h["vm-apagada"] == 3 and h["duplicados"] == 6 and h["vm-sin-backup"] == 15, "hallazgos")
+check(h["vm-apagada"] == 3 and h["duplicados"] == 6 and h["vm-sin-backup"] == 13, "hallazgos")
+check(h["vm-apagada-sin-backup"] == 2, "VMs apagadas sin backup: aparte (13 + 2 = las 15 de antes)")
+check(not con.execute("SELECT COUNT(*) FROM equipos WHERE vm_estado IN ('Apagada','Suspendida') AND faltantes LIKE '%Backup%'").fetchone()[0],
+      "apagadas: el backup no figura como brecha en Equipos")
+_cb = [f for c in views.cobertura(con, cfg) for f in c["filas"] if f["control"] == "Backup"]
+check(sum(f["falta"] for f in _cb) == 13, "cobertura del Resumen: sin backup = sólo encendidas")
 check(views.kpis(con)["apagadas"] == 3, "KPI apagadas")
 cob = views.cobertura(con, cfg)
 check([c["categoria"] for c in cob] == ["Servidor", "Estación", "Linux"], "cobertura servidores, estaciones y Linux aparte")
@@ -365,6 +370,13 @@ con.commit()
 check(importar.recalcular_si_hace_falta(con), "detecta base vieja y recalcula")
 check(views.parque(con, cfg)[0]["parque"] == k["parque"], "parque igual tras recalcular")
 check(not importar.recalcular_si_hace_falta(con), "no recalcula si no hace falta")
+# cambio de reglas (versión nueva o config.json editado): recalcula solo
+con.execute("UPDATE equipos SET faltantes='Backup' WHERE vm_estado='Apagada'")
+con.execute("UPDATE app_meta SET v='0.0.0|viejo' WHERE k='firma'")
+con.commit()
+check(importar.recalcular_si_hace_falta(con), "versión o config distinta: recalcula sola")
+check(not con.execute("SELECT COUNT(*) FROM equipos WHERE vm_estado='Apagada' AND faltantes LIKE '%Backup%'").fetchone()[0], "las reglas nuevas quedan aplicadas sin reimportar")
+check(not importar.recalcular_si_hace_falta(con), "y no vuelve a recalcular")
 
 # 5) archivo vacío no borra lo anterior
 n_nagios = con.execute("SELECT COUNT(*) FROM registros WHERE fuente='nagios'").fetchone()[0]
@@ -411,6 +423,11 @@ check(con.execute("SELECT COUNT(DISTINCT fecha) FROM backup_fotos").fetchone()[0
 r0 = backup.resumen(con, db.cargar_config())
 check(r0["total"] > 0 and sum(r0["rangos"].values()) == len(r0["filas"]), "backup: cada VM cae en un rango de antigüedad")
 check(r0["rangos"]["ok"] > 0 and r0["rangos"]["sin"] > 0, "backup: hay VMs dentro del objetivo y sin backup")
+check(r0["apagadas"] and not any(d["apagada"] for d in r0["filas"]) and not any(d["apagada"] for d in r0["problemas"]),
+      "pantalla Backup: apagadas agrupadas aparte, fuera de los números")
+check(r0["apagadas_sin"] == 2, "pantalla Backup: mismas apagadas sin backup que el hallazgo")
+check(not con.execute("SELECT COUNT(*) FROM backup_fotos f JOIN equipos e ON e.clave=f.clave WHERE e.vm_estado IN ('Apagada','Suspendida')").fetchone()[0],
+      "las fotos de historia guardan sólo encendidas")
 # un proxy: VM de vCenter que no está en Protected VMs
 proxy = con.execute("SELECT clave FROM equipos WHERE virtual=1 AND en_veeam=0 AND backup='Falta' AND vm_estado='Encendida' ORDER BY clave LIMIT 1").fetchone()[0]
 vms_ok = [r[0] for r in con.execute("SELECT nombre FROM registros WHERE fuente='veeam' ORDER BY nombre LIMIT 6")]

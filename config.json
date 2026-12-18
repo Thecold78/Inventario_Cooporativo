@@ -8,7 +8,7 @@
     "Sin clasificar": []
   },
   "backup_solo_virtuales": true,
-  "controles_vm_apagada": ["Backup"],
+  "controles_vm_apagada": [],
   "dominios_propios": ["VITAL"],
   "dias_parque_activo": 90,
   "dias_historial": 90,

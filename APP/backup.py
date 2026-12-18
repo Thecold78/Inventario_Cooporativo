@@ -208,7 +208,8 @@ def guardar_foto(con, fecha):
     con.execute("""INSERT INTO backup_fotos (fecha, clave, estado, ultimo_punto)
                    SELECT ?, e.clave, e.backup,
                           (SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=e.clave AND r.fuente='veeam')
-                   FROM equipos e WHERE e.backup NOT IN ('No evaluado','No aplica')""", (fecha,))
+                   FROM equipos e WHERE e.backup NOT IN ('No evaluado','No aplica')
+                     AND COALESCE(e.vm_estado,'') NOT IN ('Apagada','Suspendida')""", (fecha,))
     depurar(con)
 
 
@@ -270,6 +271,7 @@ def resumen(con, cfg):
         else:
             d["rango"] = "critico"
         d["proxy"] = es_proxy(d["clave"], cfg)
+        d["apagada"] = d["vm_estado"] in ("Apagada", "Suspendida")
         filas.append(d)
 
     # fallas seguidas: según las fotos propias y, si hay, según las sesiones reales por día
@@ -308,6 +310,9 @@ def resumen(con, cfg):
         d["racha"] = racha
         d["falla_seguido"] = racha >= seguidas
 
+    apagadas = sorted([d for d in filas if d["apagada"]], key=lambda d: (d["backup"] != "Falta", d["clave"]))
+    filas_ap = filas
+    filas = [d for d in filas if not d["apagada"]]   # se evalúan sólo las encendidas
     estados = {}
     for d in filas:
         estados[d["backup"]] = estados.get(d["backup"], 0) + 1
@@ -370,7 +375,7 @@ def resumen(con, cfg):
         t["p_fallo"] = 100 * t["fallo"] / t["total"] if t["total"] else 0
 
     proxies = []
-    for d in filas:
+    for d in filas_ap:
         if d["proxy"]:
             est, ini = estado_agente(con, d["clave"])
             proxies.append({**d, "agente_estado": est, "agente_inicio": ini})
@@ -396,4 +401,5 @@ def resumen(con, cfg):
             "tendencia": tendencia, "origen_tendencia": origen, "proxies": proxies, "fuentes": fuentes,
             "foto_fecha": foto_fecha.strftime("%d/%m/%Y %H:%M") if imp else None,
             "rpo": rpo, "critico": critico, "seguidas": seguidas,
-            "n_fotos": con.execute("SELECT COUNT(DISTINCT fecha) FROM backup_fotos").fetchone()[0]}
+            "n_fotos": con.execute("SELECT COUNT(DISTINCT fecha) FROM backup_fotos").fetchone()[0],
+            "apagadas": apagadas, "apagadas_sin": sum(1 for d in apagadas if d["backup"] == "Falta")}

@@ -88,7 +88,7 @@ def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: st
         total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que)
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
-            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", ["Backup"]),
+            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
             hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS))
     finally:
         con.close()
