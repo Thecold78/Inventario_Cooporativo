@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.21.2 (18/12/2026)
+## Versión actual: 0.21.3 (18/12/2026)
+- 0.21.3: "Limpiar" queda siempre visible en Equipos (atenuado cuando no hay filtros activos).
 - 0.21.2: el filtro **Sistema** de Equipos pasa a ser de selección múltiple (casillas), con atajos: todo Windows, Windows Server, Windows de estaciones, todo Linux y todo lo que no es Windows. Se combina con los demás filtros y con el CSV.
 - 0.21.1: filtro **Sistema** en Equipos (desplegable con cada sistema operativo y su cantidad); se combina con los demás filtros y con la exportación a CSV.
 - 0.21.0: un sistema **sin soporte de Microsoft es brecha por obsolescencia** ("✘ SO sin soporte" en Brechas), no falta de agente. **Licencias recuperables por sistema**: si un equipo sin soporte tiene Patch Manager, o uno marcado "SentinelOne no lo soporta" tiene SentinelOne, esa licencia se marca "♻ licencia recuperable" en Equipos, con hallazgos propios para cada herramienta, y se suma a las recuperables de Parque y licencias, de las licencias contratadas y de "¿Cómo se llega a estos números?". La marca **"no lo soporta" existe para las dos aplicaciones**: SentinelOne y Patch Manager (columna nueva en Soporte de sistemas).

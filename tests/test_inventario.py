@@ -584,6 +584,8 @@ try:
     cli = TestClient(main.app)
     _r = cli.get("/equipos?sof=Windows%2010")
     check(_r.status_code == 200 and 'value="Windows 10" checked' in _r.text, "pantalla Equipos con el filtro Sistema elegido")
+    check(">Limpiar<" in cli.get("/equipos").text and 'href="/equipos" data-tip="Quitar todos los filtros">Limpiar' in cli.get("/equipos?sof=grupo:windows").text,
+          "Limpiar siempre visible; activo cuando hay filtros")
     _rm = cli.get("/equipos?sof=Windows%2010&sof=Windows%2011")
     check(_rm.status_code == 200 and "2 elegidos" in _rm.text, "filtro Sistema múltiple en pantalla")
     check(cli.get("/equipos.csv?sof=grupo:no-windows").text.count("\n") == Qs("SELECT COUNT(*) FROM equipos WHERE COALESCE(so_familia,'') NOT LIKE 'Windows%'") + 1, "CSV con atajo 'todo lo que no es Windows'")

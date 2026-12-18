@@ -47,7 +47,7 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
   {% if f.sog %}<input type="hidden" name="sog" value="{{ f.sog }}"><span class="filtro-activo">Soporte de: <b>{{ f.sog }}</b> <a href="/equipos">✕</a></span>{% endif %}
   {% if f.lic %}<input type="hidden" name="lic" value="{{ f.lic }}"><input type="hidden" name="que" value="{{ f.que }}">{% endif %}
   <button class="btn">Filtrar</button>
-  {% if f.q or f.cat or f.h or f.falta or f.dom or f.parq or f.sof or f.lic or f.sog %}<a href="/equipos">Limpiar</a>{% endif %}
+  {% if f.q or f.cat or f.h or f.falta or f.dom or f.parq or f.sof or f.lic or f.sog %}<a href="/equipos" data-tip="Quitar todos los filtros">Limpiar</a>{% else %}<span style="color:var(--tx3)" data-tip="No hay filtros activos">Limpiar</span>{% endif %}
 </form>
 {% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?cat={{ f.cat }}">✕</a></span></p>{% endif %}
 {% macro celda(presente, estado, app, esperado=True) -%}
