@@ -214,14 +214,24 @@ def guardar_foto(con, fecha):
 
 
 def es_proxy(clave, cfg):
-    return any(clave.upper().startswith(p.upper()) for p in cfg.get("backup_proxies", ["MGCHBACKUP"]) if p)
+    """backup_proxies acepta nombres/prefijos (MGCHBACKUP7) o expresiones regulares (^MGCHBACKUP0?[2-8]$)."""
+    for p in cfg.get("backup_proxies", []):
+        if not p:
+            continue
+        if any(ch in p for ch in "^$[]()?*+|\\"):
+            if re.fullmatch(p.strip("^$"), clave, re.IGNORECASE):
+                return True
+        elif clave.upper().startswith(p.upper()):
+            return True
+    return False
 
 
 def estado_agente(con, clave):
     """Última sesión del agente para un equipo (proxies de backup): (estado, inicio) o (None, None)."""
     preparar(con)
-    r = con.execute("SELECT estado, inicio FROM veeam_sesiones WHERE fuente='veeam_agent' AND clave=? AND estado<>'En curso' "
-                    "ORDER BY inicio DESC LIMIT 1", (clave,)).fetchone()
+    # el backup con agente puede venir en el reporte del agente o en Workload Protection History (workload tipo Computer)
+    r = con.execute("SELECT estado, inicio FROM veeam_sesiones WHERE fuente IN ('veeam_agent','veeam_wph') AND clave=? "
+                    "AND estado<>'En curso' ORDER BY inicio DESC LIMIT 1", (clave,)).fetchone()
     return (r["estado"], r["inicio"]) if r else (None, None)
 
 

@@ -344,7 +344,7 @@ def ver_backup(request: Request):
     con = db.conectar()
     try:
         return render(request, "backup.html", ctx(request, con, pagina="backup", b=bkp.resumen(con, cfg),
-                                                  cfg_proxies=", ".join(cfg.get("backup_proxies", ["MGCHBACKUP"])),
+                                                  cfg_proxies=", ".join(cfg.get("backup_proxies", [])),
                                                   cfg_dias=cfg.get("dias_historial_backup", 120)))
     finally:
         con.close()
