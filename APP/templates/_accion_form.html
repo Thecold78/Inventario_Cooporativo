@@ -1,8 +1,16 @@
 {# Formulario para registrar una acción. Variables: tipos, volver, claves (lista) o form_id para usar con casillas #}
 <div class="accion-form">
-  <select name="tipo" {% if form_id %}form="{{ form_id }}"{% endif %} required>{% for k, v in tipos.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-  <input name="detalle" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Detalle (ej. mover a PC_Vital, usuario rrhhes)" style="min-width:280px">
+  <select name="tipo" {% if form_id %}form="{{ form_id }}"{% endif %} required onchange="accTipo(this)">
+    {% if estados %}<optgroup label="Acción (seguimiento, no cambia el cálculo)">{% endif %}
+    {% for k, v in tipos.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+    {% if estados %}</optgroup><optgroup label="Estado declarado (cambia el cálculo: deja de ser brecha)">
+    {% for k, v in estados.items() %}<option value="est:{{ k }}">{{ v }}</option>{% endfor %}</optgroup>{% endif %}
+  </select>
+  <input name="detalle" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Detalle / motivo (ej. mover a PC_Vital; equipo de laboratorio)" style="min-width:280px">
   <input name="responsable" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Responsable" style="width:130px">
   <input name="ticket" {% if form_id %}form="{{ form_id }}"{% endif %} placeholder="Ticket" style="width:100px">
-  <label style="color:var(--tx2);font-size:13px">Fecha límite <input type="date" name="limite" {% if form_id %}form="{{ form_id }}"{% endif %}></label>
+  <label style="color:var(--tx2);font-size:13px"><span class="acc-et-fecha">Fecha límite</span> <input type="date" name="limite" {% if form_id %}form="{{ form_id }}"{% endif %}></label>
+  <script>function accTipo(s){ const est = s.value.startsWith('est:'); const c = s.closest('.accion-form, form, .masivo') || document;
+    c.querySelectorAll('.acc-et-fecha').forEach(e => e.textContent = est ? 'Vence (opcional)' : 'Fecha límite');
+    c.querySelectorAll('input[name=ticket]').forEach(e => e.style.display = est ? 'none' : ''); }</script>
 </div>

@@ -31,7 +31,7 @@
 {% for a in accs %}<tr><td><span class="chip accion">📝 {{ a.descripcion }}</span></td><td>{{ a.detalle or '—' }}</td><td>{{ a.responsable or '—' }}</td><td>{{ a.ticket or '—' }}</td><td>{{ a.creada|fecha }}</td><td>{% if a.limite %}<span class="{{ 'chip falta' if a.vencida }}">{{ a.limite }}</span>{% else %}—{% endif %}</td><td>{% include "_accion_estado.html" %}</td>
 <td>{% set volver = '/equipo/' ~ (eq.clave|urlencode) %}{% include "_accion_botones.html" %}</td></tr>{% endfor %}</table>{% endif %}
 <form class="filtros" method="post" action="/acciones/registrar" style="margin:0"><input type="hidden" name="clave" value="{{ eq.clave }}"><input type="hidden" name="volver" value="/equipo/{{ eq.clave|urlencode }}">
-{% set form_id = None %}{% set tipos = tipos_acc %}{% include "_accion_form.html" %}<button class="btn">Registrar acción</button></form>
+{% set form_id = None %}{% set tipos = tipos_acc %}{% set estados = {} %}{% include "_accion_form.html" %}<button class="btn">Registrar acción</button></form>
 {% if hist_acc %}<h3 style="font-size:13px;margin:16px 0 6px;color:var(--tx2)">Historial de acciones de este equipo</h3>
 <table>{% for h in hist_acc %}<tr><td style="width:130px">{{ h.fecha|fecha }}</td><td style="width:170px"><span class="chip {{ 'ok' if h.movimiento in ('Hecha','Resuelta según la bajada') else ('na' if h.movimiento == 'Descartada' else 'prob') }}">{{ h.movimiento }}</span></td><td>{{ h.descripcion }}</td><td style="color:var(--tx2)">{{ h.nota or '' }}</td><td style="color:var(--tx2)">{{ h.responsable or '' }}</td></tr>{% endfor %}</table>{% endif %}
 </div>

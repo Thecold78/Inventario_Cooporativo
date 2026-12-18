@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.22.5 (18/12/2026)
+## Versión actual: 0.23.0 (18/12/2026)
+- 0.23.0: **estados declarados de a varios equipos desde Equipos**: en la barra que aparece al tildar equipos, el desplegable tiene dos grupos, *Acción* (seguimiento, no cambia el cálculo) y *Estado declarado* (No requiere monitoreo / backup / SentinelOne / Patch Manager, Dado de baja), con motivo, responsable y vencimiento opcional. El estado declarado saca a esos equipos de la brecha (control "Excluido") y queda en el historial de Estados declarados.
 - 0.22.5: las VMs apagadas se tratan igual sin importar el sistema: un Linux apagado ya no muestra "a cubrir: EDR, Parches" y un Windows apagado ya no marca la ausencia en AD como falta (a una VM apagada no se le exige nada).
 - 0.22.4: exportar a CSV las listas de Backup: servidores encendidos a revisar, servidores apagados, VMs que no son servidores, o todo junto (estado, último punto, horas, fallas seguidas, jobs, motivo, sistema, OU).
 - 0.22.3: en Backup → Por job, clic en un job muestra sobre qué VMs se ejecuta (según Protected VMs), con estado, antigüedad del último punto y si está apagada o no es servidor; cada VM lleva a su detalle. El conteo por job incluye todas sus VMs.

@@ -45,8 +45,8 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 {%- endmacro %}
 <form id="masivo" method="post" action="/acciones/registrar"><input type="hidden" name="volver" value="/equipos?{{ qs }}"></form>
 <div class="masivo filtros" id="barra-masivo" hidden>
-  <b><span id="n-sel">0</span> equipo(s) marcados</b> · registrar acción:
-  {% set form_id = 'masivo' %}{% set tipos = tipos_acc %}{% include "_accion_form.html" %}
+  <b><span id="n-sel">0</span> equipo(s) marcados</b> · registrar acción o estado:
+  {% set form_id = 'masivo' %}{% set tipos = tipos_acc %}{% set estados = estados_decl|default({}) %}{% include "_accion_form.html" %}
   <button class="btn" form="masivo">Registrar</button><button class="btn sec" type="button" onclick="marcarTodos(false)">Desmarcar</button>
 </div>
 <div class="tabla-wrap"><table>

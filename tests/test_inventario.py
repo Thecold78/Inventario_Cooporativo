@@ -645,6 +645,17 @@ try:
     check("soporte_fin" in cli.get("/equipos.csv").text.splitlines()[0], "CSV con las columnas de soporte")
     check("/soporte?ok=VMware%20ESXi" in r.headers.get("location", ""), "guardar vuelve con la confirmación")
     check('id="sop-buscar"' in cli.get("/soporte").text and 'data-estado="Sin definir"' in cli.get("/soporte").text, "Soporte de sistemas: buscador y filtro por estado")
+    # estado declarado de a varios desde Equipos (ej. "No requiere monitoreo")
+    _srv = [r[0] for r in con.execute("SELECT clave FROM equipos WHERE categoria='Servidor' AND alerta='Falta' AND COALESCE(vm_estado,'')<>'Apagada' AND COALESCE(obsoleto,0)=0 ORDER BY clave LIMIT 3")]
+    _antes = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["srv-sin-alerta"]
+    _rd = cli.post("/acciones/registrar", data={"clave": _srv, "tipo": "est:Alerta", "detalle": "no aplica monitoreo", "responsable": "test",
+                                                "volver": "/equipos?h=srv-sin-alerta"}, follow_redirects=False)
+    _desp = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}["srv-sin-alerta"]
+    check(_rd.status_code == 303 and _desp == _antes - len(_srv), f"estado declarado masivo: baja la brecha de monitoreo ({_antes} → {_desp})")
+    check(all(con.execute("SELECT alerta FROM equipos WHERE clave=?", (c,)).fetchone()[0] == "Excluido" for c in _srv), "estado declarado masivo: control Excluido")
+    check(len([h_ for h_ in exc.historial(con) if h_["clave"] in _srv and h_["control"] == "Alerta"]) == len(_srv), "estado declarado masivo: queda en el historial")
+    check(not acciones.listar(con, estado="todas", q="no aplica monitoreo"), "estado declarado no crea acciones de seguimiento")
+    check("Estado declarado (cambia el cálculo" in cli.get("/equipos").text, "la barra ofrece acciones y estados declarados")
     _rs = cli.get("/soporte?ok=VMware%20ESXi")
     check("Guardado y aplicado" in _rs.text and "✔ guardado" in _rs.text, "la pantalla confirma lo guardado y marca la fila")
     r2 = cli.post("/soporte/guardar", data={"grupo": "Linux Red Hat", "modo": "indefinido", "recalcular": "0"}, follow_redirects=False)
