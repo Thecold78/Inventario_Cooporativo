@@ -571,13 +571,22 @@ check(_sis and sum(s["n"] for s in _sis) == Qs("SELECT COUNT(*) FROM equipos WHE
 _w10 = next(s for s in _sis if s["so"] == "Windows 10")
 check(views.listar_equipos(con, cfg, sof="Windows 10")[0] == _w10["n"], "filtro Sistema: Windows 10 lista la misma cantidad")
 check(views.listar_equipos(con, cfg, sof="Windows 10", cat="Servidor")[0] == 0, "filtro Sistema combinado con categoría")
+_w11 = next(s for s in _sis if s["so"] == "Windows 11")
+check(views.listar_equipos(con, cfg, sof=["Windows 10", "Windows 11"])[0] == _w10["n"] + _w11["n"], "filtro Sistema: varios sistemas a la vez")
+_tw = Qs("SELECT COUNT(*) FROM equipos WHERE COALESCE(so_familia,'') LIKE 'Windows%'")
+check(views.listar_equipos(con, cfg, sof=["grupo:windows"])[0] == _tw, "atajo todo Windows")
+check(views.listar_equipos(con, cfg, sof=["grupo:windows"])[0] + views.listar_equipos(con, cfg, sof=["grupo:no-windows"])[0] == Qs("SELECT COUNT(*) FROM equipos"), "todo Windows + el resto = todos los equipos")
+check(views.listar_equipos(con, cfg, sof=["grupo:windows-server"])[0] + views.listar_equipos(con, cfg, sof=["grupo:windows-estaciones"])[0] == _tw, "Windows Server + Windows estaciones = todo Windows")
 # pantallas
 try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
     _r = cli.get("/equipos?sof=Windows%2010")
-    check(_r.status_code == 200 and 'selected>Windows 10 (' in _r.text, "pantalla Equipos con el filtro Sistema elegido")
+    check(_r.status_code == 200 and 'value="Windows 10" checked' in _r.text, "pantalla Equipos con el filtro Sistema elegido")
+    _rm = cli.get("/equipos?sof=Windows%2010&sof=Windows%2011")
+    check(_rm.status_code == 200 and "2 elegidos" in _rm.text, "filtro Sistema múltiple en pantalla")
+    check(cli.get("/equipos.csv?sof=grupo:no-windows").text.count("\n") == Qs("SELECT COUNT(*) FROM equipos WHERE COALESCE(so_familia,'') NOT LIKE 'Windows%'") + 1, "CSV con atajo 'todo lo que no es Windows'")
     check(cli.get("/equipos.csv?sof=Windows%2010").text.count("\n") == _w10["n"] + 1, "CSV respeta el filtro Sistema")
     for ruta in ("/soporte", "/equipos?sog=Windows%2010", "/parque", "/", "/equipos.csv?h=so-sin-soporte"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")

@@ -225,3 +225,14 @@ nav a .badge{margin-left:auto;background:var(--acento);color:#fff;border-radius:
 .evol .pila span:first-child{border-radius:3px 3px 0 0}
 .evol small{font-size:10.5px;color:var(--tx3)}
 .rojo{color:var(--crit);font-weight:600}.ambar{color:var(--adv);font-weight:600}
+
+/* Filtro de selección múltiple (Sistema) */
+.multisel{position:relative}
+.multisel summary{list-style:none;cursor:pointer;padding:7px 30px 7px 11px;border:1px solid var(--borde);border-radius:8px;background:var(--sup);font-size:13.5px;white-space:nowrap;position:relative}
+.multisel summary::-webkit-details-marker{display:none}
+.multisel summary::after{content:"▾";position:absolute;right:10px;color:var(--tx3)}
+.multisel .ms-panel{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:280px;max-height:430px;overflow:auto;background:var(--sup);border:1px solid var(--borde);border-radius:10px;box-shadow:var(--sombra);padding:8px 10px}
+.multisel label{display:flex;gap:8px;align-items:center;padding:4px 2px;font-size:13px;cursor:pointer;white-space:nowrap}
+.multisel label small{color:var(--tx3)}
+.multisel .ms-tit{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--tx3);margin:6px 2px 2px}
+.multisel .ms-pie{position:sticky;bottom:-8px;background:var(--sup);display:flex;gap:8px;padding:8px 0 4px;border-top:1px solid var(--borde);margin-top:6px}

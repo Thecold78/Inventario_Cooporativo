@@ -6,7 +6,9 @@ import threading
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from fastapi import FastAPI, Request
+from typing import List
+
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -82,7 +84,7 @@ def resumen(request: Request):
 
 @app.get("/equipos", response_class=HTMLResponse)
 def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: str = "",
-            dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = "", sog: str = ""):
+            dom: str = "", parq: str = "", sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
@@ -90,14 +92,15 @@ def equipos(request: Request, q: str = "", cat: str = "", h: str = "", falta: st
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
             f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que, "sog": sog}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
-            hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS, sistemas=views.sistemas(con)))
+            hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS, sistemas=views.sistemas(con),
+            grupos_so=views.GRUPOS_SO))
     finally:
         con.close()
 
 
 @app.get("/equipos.csv")
 def equipos_csv(q: str = "", cat: str = "", h: str = "", falta: str = "",
-                dom: str = "", parq: str = "", sof: str = "", lic: str = "", que: str = "", sog: str = ""):
+                dom: str = "", parq: str = "", sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
     cfg = db.cargar_config()
     con = db.conectar()
     try:

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block titulo %}Equipos<script>
+document.addEventListener('click',e=>{const d=document.getElementById('ms-sof');if(d&&d.open&&!d.contains(e.target))d.open=false;});
 function contarSel(){const n=document.querySelectorAll('input.sel:checked').length;document.getElementById('n-sel').textContent=n;document.getElementById('barra-masivo').hidden=!n;}
 function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.checked=v);document.getElementById('sel-todos').checked=v;contarSel();}
 </script>
@@ -32,11 +33,17 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
     <option value="fuera" {{ 'selected' if f.dom=='fuera' }}>Fuera de dominio</option>
     {% if f.dom not in ('', 'en', 'fuera') %}<option selected value="{{ f.dom }}">{{ f.dom }}</option>{% endif %}
   </select>
-  <select name="sof" onchange="this.form.submit()" data-tip="Filtrar por sistema operativo">
-    <option value="">Sistema: todos</option>
-    {% for s in sistemas %}<option value="{{ s.so }}" {{ 'selected' if f.sof == s.so }}>{{ s.so }} ({{ s.n }})</option>{% endfor %}
-    {% if f.sof and f.sof not in sistemas|map(attribute='so') %}<option value="{{ f.sof }}" selected>{{ f.sof }}</option>{% endif %}
-  </select>
+  {% set gso = grupos_so|default({}) %}{% set sel = (f.sof if f.sof is not string else [f.sof]) if f.sof else [] %}
+  <details class="multisel" id="ms-sof">
+    <summary>{% if sel %}Sistema: {% if sel|length == 1 %}{{ gso[sel[0]][0] if sel[0] in gso else sel[0] }}{% else %}{{ sel|length }} elegidos{% endif %}{% else %}Sistema: todos{% endif %}</summary>
+    <div class="ms-panel">
+      <div class="ms-tit">Atajos</div>
+      {% for k, v in gso.items() %}<label><input type="checkbox" name="sof" value="{{ k }}" {{ 'checked' if k in sel }}> {{ v[0] }}</label>{% endfor %}
+      <div class="ms-tit">Sistemas</div>
+      {% for s in sistemas|default([]) %}<label><input type="checkbox" name="sof" value="{{ s.so }}" {{ 'checked' if s.so in sel }}> {{ s.so }} <small>({{ s.n }})</small></label>{% endfor %}
+      <div class="ms-pie"><button class="btn" type="submit">Aplicar</button><button class="btn sec" type="button" onclick="document.querySelectorAll('#ms-sof input').forEach(c=>c.checked=false)">Ninguno</button></div>
+    </div>
+  </details>
   {% if f.sog %}<input type="hidden" name="sog" value="{{ f.sog }}"><span class="filtro-activo">Soporte de: <b>{{ f.sog }}</b> <a href="/equipos">✕</a></span>{% endif %}
   {% if f.lic %}<input type="hidden" name="lic" value="{{ f.lic }}"><input type="hidden" name="que" value="{{ f.que }}">{% endif %}
   <button class="btn">Filtrar</button>
@@ -79,6 +86,7 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 {% else %}<tr><td colspan="17" class="vacio">No hay equipos con ese filtro.</td></tr>{% endfor %}
 </table></div>
 <script>
+document.addEventListener('click',e=>{const d=document.getElementById('ms-sof');if(d&&d.open&&!d.contains(e.target))d.open=false;});
 function contarSel(){const n=document.querySelectorAll('input.sel:checked').length;document.getElementById('n-sel').textContent=n;document.getElementById('barra-masivo').hidden=!n;}
 function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.checked=v);document.getElementById('sel-todos').checked=v;contarSel();}
 </script>

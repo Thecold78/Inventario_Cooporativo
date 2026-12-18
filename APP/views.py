@@ -446,6 +446,16 @@ def parque(con, cfg):
     return k, fuera_por, por_so, lic
 
 
+# Atajos del filtro Sistema de Equipos: valor -> (texto, condición)
+GRUPOS_SO = {
+    "grupo:windows": ("Todo Windows", "COALESCE(so_familia,'') LIKE 'Windows%'"),
+    "grupo:windows-server": ("Windows Server", "COALESCE(so_familia,'') LIKE 'Windows Server%'"),
+    "grupo:windows-estaciones": ("Windows de estaciones (7, 10, 11…)", "COALESCE(so_familia,'') LIKE 'Windows%' AND COALESCE(so_familia,'') NOT LIKE 'Windows Server%'"),
+    "grupo:linux": ("Todo Linux", "COALESCE(so_familia,'') LIKE 'Linux%'"),
+    "grupo:no-windows": ("Todo lo que no es Windows", "COALESCE(so_familia,'') NOT LIKE 'Windows%'"),
+}
+
+
 def sistemas(con):
     """Familias de sistema operativo presentes, con cantidad de equipos (para el filtro de Equipos)."""
     return [dict(r) for r in con.execute(
@@ -488,9 +498,16 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     elif dom:
         where.append("COALESCE(dominio,'Sin dominio')=?")
         args.append(dom)
-    if sof:
-        where.append("so_familia=?")
-        args.append(sof)
+    sel = [s for s in ([sof] if isinstance(sof, str) else (sof or [])) if s]
+    if sel:   # sistemas elegidos y/o grupos (selección múltiple)
+        conds = []
+        for s in sel:
+            if s in GRUPOS_SO:
+                conds.append(f"({GRUPOS_SO[s][1]})")
+            else:
+                conds.append("so_familia=?")
+                args.append(s)
+        where.append("(" + " OR ".join(conds) + ")")
     if lic and que:
         w = filtro_lic(lic, que)
         if w:
