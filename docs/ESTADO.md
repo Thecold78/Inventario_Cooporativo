@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.22.1 (18/12/2026)
+## Versión actual: 0.22.2 (18/12/2026)
+- 0.22.2: Soporte de sistemas con buscador y botones por estado (Todos, Sin definir, Sin soporte, Por vencer, Con soporte), cada uno con su cantidad.
 - 0.22.1: Soporte de sistemas avisa los cambios sin guardar: la fila cambiada se resalta, su botón pasa a "Guardar cambio" y aparece una barra "N cambios sin guardar" con **Guardar todos** y Descartar. Al guardar, un aviso verde confirma qué se guardó y la fila muestra "✔ guardado" con fecha y hora; si se sale con cambios pendientes, el navegador avisa.
 - 0.22.0: **todos los filtros de Equipos con casillas**, al estilo de la consola de SentinelOne: Categoría, Hallazgo, No está en, Parque, Dominio y Sistema. Cada uno abre un panel con buscador, la cantidad de equipos de cada opción (de mayor a menor), Limpiar y Aplicar; también se aplica al cerrar el panel. Dentro de un filtro se suman las opciones ("o"); entre filtros, se cruzan ("y"). Los links de otras pantallas siguen funcionando. El ✕ del hallazgo quita solo ese filtro.
 - 0.21.3: "Limpiar" queda siempre visible en Equipos (atenuado cuando no hay filtros activos).

@@ -258,3 +258,5 @@ tr.recien td{background:color-mix(in srgb, var(--ok) 12%, transparent)}
 .toast-ok{margin-bottom:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--ok);background:color-mix(in srgb, var(--ok) 12%, var(--sup));transition:opacity .6s}
 .toast-ok.fuera{opacity:.55}
 .barra-pend[hidden]{display:none}
+.sop-estados{display:flex;gap:6px;flex-wrap:wrap}
+.sop-estados .btn.activo{border-color:var(--acento);color:var(--acento)}
