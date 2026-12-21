@@ -666,6 +666,9 @@ try:
           "columna AD: fuera de dominio sin AD no es falta")
     _fila_vit = _re4.search(r'<a href="/equipo/DEMO00001X-U">.*?</tr>', cli.get("/equipos?q=DEMO00001X-U").text, _re4.S)
     check(_fila_vit is None or 'Active Directory:' in _fila_vit.group(0), "columna AD sigue para el dominio propio")
+    check(importar.iso(importar.fecha("20/12/2026 3:42:07 p. m.")) == "2026-12-20 15:42", "fecha de AD en español con p. m.")
+    check(importar.iso(importar.fecha("1/2/2026 12:05:00 a. m.")) == "2026-02-01 00:05", "fecha de AD con a. m. (medianoche)")
+    check(importar.iso(importar.fecha("2/1/2026 9:05:00 AM")) == "2026-02-01 09:05", "fecha en inglés con AM (mes primero)")
     _rsu = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo"}, follow_redirects=False)
     check(_rsu.status_code == 303 and "ok=" in _rsu.headers["location"] and Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"],
           "Mapa de sucursales: guardar desde la pantalla")

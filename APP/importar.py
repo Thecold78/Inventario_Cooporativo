@@ -80,6 +80,9 @@ FORMATOS = ["%b %d, %Y %I:%M:%S %p", "%b %d, %Y %I:%M %p", "%b %d, %Y",
             "%d.%m.%Y %H:%M:%S", "%d.%m.%Y", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y"]
 
 
+_FECHA_12H = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:([aApP])(\.?\s*[mM]\.?|[mM])?)?\s*$")
+
+
 def fecha(v):
     """Convierte las fechas de cualquier bajada a datetime (o None)."""
     if isinstance(v, datetime):
@@ -102,6 +105,25 @@ def fecha(v):
             return datetime(int(m.group(3)), mes, int(m.group(2)), h, mi, se)
         except ValueError:
             return None
+    # dd/mm/aaaa h:mm[:ss] con "a. m." / "p. m." (Windows en español) o "AM" / "PM"; también con guiones
+    m = _FECHA_12H.match(s)
+    if m:
+        a, b, anio = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        h, mi, se = int(m.group(4)), int(m.group(5)), int(m.group(6) or 0)
+        ap = (m.group(7) or "").lower()
+        latino = bool(re.search(r"[aApP]\.", s))
+        if ap == "p" and h < 12:
+            h += 12
+        if ap == "a" and h == 12:
+            h = 0
+        # sin AM/PM o con "a. m./p. m." (español): día primero; con "AM/PM" (inglés): mes primero
+        ordenes = [(a, b), (b, a)] if (latino or not ap) else [(b, a), (a, b)]
+        for dd, mm in ordenes:
+            try:
+                d = datetime(anio, mm, dd, h, mi, se)
+                return None if d.year < 1980 else d
+            except ValueError:
+                continue
     s2 = s.split(".")[0] if re.match(r"^\d{4}-\d{2}-\d{2}T", s) else s
     for f in FORMATOS:
         try:
@@ -732,7 +754,9 @@ def reconstruir_equipos(con, cfg):
             ad_estado = "No está"
         elif all(r["estado"] == "Deshabilitado" for r in f["ad"]):
             ad_estado = "Deshabilitado"
-        elif antiguo(ult("ad"), dias_ad) or not ult("ad"):
+        elif not ult("ad"):
+            ad_estado = "Sin fecha de inicio"      # AD no informa LastLogonDate: no se puede decir que esté inactivo
+        elif antiguo(ult("ad"), dias_ad):
             ad_estado = "Inactivo"
         else:
             ad_estado = "Activo"
