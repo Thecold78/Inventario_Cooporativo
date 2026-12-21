@@ -899,6 +899,26 @@ def recalcular_si_hace_falta(con, cfg=None):
 # --------------------------------------------------------------------------
 # Proceso principal
 # --------------------------------------------------------------------------
+def aviso_fechas_ad(filas, regs):
+    """Líneas para el registro: cuántos equipos de AD traen fecha de último inicio y, si faltan, por qué."""
+    if not filas:
+        return []
+    cols = list(filas[0].keys())
+    col = next((c for c in cols if c.strip().lower() == "lastlogondate"), None)
+    con_fecha = sum(1 for r in regs if r["ultimo_contacto"])
+    lineas = [f"   Active Directory: {con_fecha} de {len(regs)} equipos con fecha de último inicio (columna LastLogonDate)"]
+    if col is None:
+        lineas.append("!! Active Directory: el archivo no tiene la columna LastLogonDate; columnas que trae: " + ", ".join(cols))
+        return lineas
+    vacias = sum(1 for f in filas if not limpio(f.get(col)))
+    ilegibles = [limpio(f.get(col)) for f in filas if limpio(f.get(col)) and not fecha(f.get(col))]
+    if vacias:
+        lineas.append(f"   Active Directory: {vacias} equipos con LastLogonDate vacía en el archivo (AD no la informa)")
+    if ilegibles:
+        lineas.append(f"!! Active Directory: {len(ilegibles)} fechas con un formato que la app no entiende; ejemplo: \"{ilegibles[0]}\"")
+    return lineas
+
+
 def importar(solo_diagnostico=False):
     cfg = db.cargar_config()
     log = [f"Inventario Cooporativo - importación {datetime.now():%d/%m/%Y %H:%M}", f"Carpeta: {db.RAW}", ""]
@@ -930,6 +950,8 @@ def importar(solo_diagnostico=False):
             regs = PARSERS[fuente](filas, cfg)
             sin_nombre = sum(1 for r in regs if not r["clave_origen"])
             log.append(f"OK {db.FUENTES[fuente][0]:<17} {p.name}: {len(filas)} filas leídas, {len(regs)} registros, {sin_nombre} sin nombre")
+            if fuente == "ad":
+                log.extend(aviso_fechas_ad(filas, regs))
         faltan = [v[0] for k, v in db.FUENTES.items() if k not in elegidos]
         faltan += [v for k, v in backup.NOMBRES.items() if k not in elegidos]
         if faltan:
@@ -989,6 +1011,8 @@ def importar(solo_diagnostico=False):
                         (fuente, str(p.relative_to(db.RAW)), st.st_size, st.st_mtime, len(regs),
                          datetime.now().strftime("%Y-%m-%d %H:%M"), None))
             log.append(f"OK {nombre:<17} {p.name}: {len(regs)} registros")
+            if fuente == "ad":
+                log.extend(aviso_fechas_ad(filas, regs))
         for p in ignorados:   # se anotan para que no figuren como bajada nueva hasta que cambien
             st = p.stat()
             rel = str(p.relative_to(db.RAW))
