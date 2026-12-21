@@ -657,6 +657,11 @@ try:
           "Mapa de sucursales: red inválida avisa y no guarda")
     _ps = cli.get("/sucursales")
     check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
+    import re as _re3
+    _kd = _re3.search(r'Sucursales declaradas.*?<div class="v">(\d+)</div>', _ps.text, _re3.S)
+    check(_kd and int(_kd.group(1)) == len(sucursales.nombres(con)), f"contador de sucursales declaradas ({_kd and _kd.group(1)})")
+    _ka = _re3.search(r'Equipos sin asignar.*?<div class="v"[^>]*>(\d+)</div>', _ps.text, _re3.S)
+    check(_ka and int(_ka.group(1)) == Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sin asignar'"), "contador de equipos sin asignar")
     check("sucursal" in cli.get("/equipos.csv").text.splitlines()[0] and cli.get("/equipos?suc=Sucursal%20Demo").status_code == 200, "columna y filtro Sucursal en Equipos")
     import re as _re2
     _ls = set(_re2.findall(r'href="(/equipos\?[^"#]*)"', _ps.text))

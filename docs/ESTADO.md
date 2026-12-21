@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.24.0 (21/12/2026)
+## Versión actual: 0.24.1 (21/12/2026)
+- 0.24.1: indicadores arriba del Mapa de sucursales: sucursales declaradas, redes asignadas (de cuántas), equipos sin asignar y equipos sin IP.
 - 0.24.0: **Mapa de sucursales** (menú propio). La app detecta las redes /24 de las IP de los equipos (SentinelOne, Patch Manager o vCenter) y cada una se asigna a una sucursal; se pueden agregar rangos a mano (/16, /23…; gana el más específico). Sin red asignada = "Sin asignar"; sin IP = "Sin IP". Tabla **Equipos por sucursal** (equipos, parque, servidores, estaciones, % sin brechas y brechas de SentinelOne, parches, monitoreo, backup y SO sin soporte, con las mismas reglas que los hallazgos). En Equipos: columna y filtro **Sucursal**, búsqueda por sucursal y columna en el CSV. Guardado con aviso de cambios pendientes, Guardar todos y confirmación; sólo en la base local.
 - 0.23.0: **estados declarados de a varios equipos desde Equipos**: en la barra que aparece al tildar equipos, el desplegable tiene dos grupos, *Acción* (seguimiento, no cambia el cálculo) y *Estado declarado* (No requiere monitoreo / backup / SentinelOne / Patch Manager, Dado de baja), con motivo, responsable y vencimiento opcional. El estado declarado saca a esos equipos de la brecha (control "Excluido") y queda en el historial de Estados declarados.
 - 0.22.5: las VMs apagadas se tratan igual sin importar el sistema: un Linux apagado ya no muestra "a cubrir: EDR, Parches" y un Windows apagado ya no marca la ausencia en AD como falta (a una VM apagada no se le exige nada).

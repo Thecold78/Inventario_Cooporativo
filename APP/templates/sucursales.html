@@ -5,6 +5,17 @@
 {% if error %}<div class="toast-ok" style="border-color:var(--crit)">✘ No se pudo guardar: <b>{{ error }}</b> no es una red válida. Escribila como 192.168.6.0/24 (o 192.168.6.).</div>{% endif %}
 {% if guardados %}<div class="toast-ok" id="toast-ok">✔ Guardado y aplicado: <b>{{ guardados|join(', ') }}</b>. Los equipos ya se reubicaron.</div>{% endif %}
 
+{% set reales = resumen|rejectattr('suc', 'in', ['Sin asignar', 'Sin IP'])|list %}
+{% set redes_asig = redes|rejectattr('sucursal', 'none')|list|length %}
+{% set redes_cub = redes|selectattr('sucursal', 'none')|selectattr('por_rango')|list|length %}
+{% set sin_asig = (resumen|selectattr('suc', 'equalto', 'Sin asignar')|first or {}).get('equipos', 0) %}
+{% set sin_ip = (resumen|selectattr('suc', 'equalto', 'Sin IP')|first or {}).get('equipos', 0) %}
+<div class="kpis">
+  <div class="kpi"><div class="et">Sucursales declaradas<span class="info" data-tip="Nombres distintos de sucursal asignados a alguna red.">i</span></div><div class="v">{{ nombres|length }}</div><div class="d">{{ reales|length }} con equipos hoy</div></div>
+  <a class="kpi" href="#redes"><div class="et">Redes asignadas<span class="info" data-tip="Redes con sucursal (o cubiertas por un rango más grande) sobre el total de redes detectadas o agregadas.">i</span></div><div class="v">{{ redes_asig + redes_cub }} <small style="font-size:16px;color:var(--tx3)">de {{ redes|length }}</small></div><div class="d">{{ redes|length - redes_asig - redes_cub }} por asignar</div></a>
+  <a class="kpi" href="/equipos?suc=Sin%20asignar"><div class="et">Equipos sin asignar<span class="info" data-tip="Tienen IP, pero su red no está asignada a ninguna sucursal.">i</span></div><div class="v" style="color:{{ 'var(--adv)' if sin_asig else 'var(--ok)' }}">{{ sin_asig }}</div><div class="d">de {{ total.equipos }} equipos</div></a>
+  <a class="kpi" href="/equipos?suc=Sin%20IP"><div class="et">Equipos sin IP<span class="info" data-tip="Ninguna bajada (SentinelOne, Patch Manager, vCenter) informa su IP.">i</span></div><div class="v">{{ sin_ip }}</div><div class="d">no se pueden ubicar</div></a>
+</div>
 <h2 style="margin:6px 0 10px">Equipos por sucursal</h2>
 <div class="tabla-wrap"><table>
 <tr><th>Sucursal</th><th class="c">Equipos</th><th class="c">En el parque</th><th class="c">Servidores</th><th class="c">Estaciones</th>
