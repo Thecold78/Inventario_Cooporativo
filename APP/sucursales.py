@@ -121,3 +121,15 @@ def redes(con):
 def nombres(con):
     preparar(con)
     return [r[0] for r in con.execute("SELECT DISTINCT sucursal FROM sucursales_red ORDER BY sucursal")]
+
+
+def renombrar(con, viejo, nuevo, responsable=""):
+    """Cambia el nombre de una sucursal en todas sus redes. Si el nombre nuevo ya existe, las une. Devuelve cuántas redes cambió."""
+    preparar(con)
+    viejo, nuevo = (viejo or "").strip(), (nuevo or "").strip()
+    if not viejo or not nuevo or viejo == nuevo:
+        return 0
+    n = con.execute("UPDATE sucursales_red SET sucursal=?, actualizado=?, responsable=COALESCE(?, responsable) WHERE sucursal=?",
+                    (nuevo, datetime.now().strftime("%Y-%m-%d %H:%M"), (responsable or "").strip() or None, viejo)).rowcount
+    con.commit()
+    return n

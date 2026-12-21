@@ -422,6 +422,19 @@ async def guardar_sucursal(request: Request):
     return RedirectResponse("/sucursales?ok=" + quote(red) + "#redes", status_code=303)
 
 
+@app.post("/sucursales/renombrar")
+async def renombrar_sucursal(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        n = suc.renombrar(con, f.get("viejo", ""), f.get("nuevo", ""), f.get("responsable", ""))
+        if n:
+            imp.recalcular(con)
+    finally:
+        con.close()
+    return RedirectResponse("/sucursales?ok=" + quote(f"{f.get('viejo', '')} → {f.get('nuevo', '')} ({n} red(es))"), status_code=303)
+
+
 @app.get("/soporte", response_class=HTMLResponse)
 def ver_soporte(request: Request, ok: List[str] = Query(default=[])):
     cfg = db.cargar_config()

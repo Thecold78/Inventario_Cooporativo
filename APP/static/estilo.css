@@ -272,3 +272,5 @@ tr.job-vms td{background:var(--sup2)}
 .job-vm small{color:var(--tx3)}
 /* Campos sueltos dentro de tablas (Nota, Quién) con el mismo estilo que los filtros */
 .tabla-wrap td > input:not([type=checkbox]):not([type=hidden]) { font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup); color: var(--tx); }
+a.renombrar{color:var(--tx3);text-decoration:none;margin-left:4px;font-size:13px}
+a.renombrar:hover{color:var(--acento)}

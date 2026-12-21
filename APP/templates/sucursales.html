@@ -22,7 +22,7 @@
 <th class="c">Sin brechas<span class="info" data-tip="Equipos del parque sin brechas ni problemas, sobre el total del parque de esa sucursal.">i</span></th>
 {% for h, t in columnas %}<th class="c">{{ t }}</th>{% endfor %}</tr>
 {% for f in resumen %}{% set s = f.suc|urlencode %}<tr>
-<td><b>{{ f.suc }}</b>{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
+<td><b>{{ f.suc }}</b>{% if f.suc in nombres %} <a href="#form-renombrar" class="renombrar" data-tip="Renombrar esta sucursal" onclick="const fr=document.getElementById('form-renombrar');fr.viejo.value={{ f.suc|tojson|forceescape }};fr.nuevo.focus();">✎</a>{% endif %}{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
 <td class="c"><a href="/equipos?suc={{ s }}">{{ f.equipos }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&parq=1">{{ f.parque }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&cat=Servidor">{{ f.srv }}</a></td>
@@ -64,6 +64,15 @@
   <input name="nota" placeholder="Nota (opcional)" style="width:200px">
   <button class="btn">Agregar</button>
 </form>
+{% if nombres %}<form method="post" action="/sucursales/renombrar" class="filtros" style="margin-top:8px" id="form-renombrar"
+  onsubmit="return confirm('¿Cambiar el nombre de ' + this.viejo.value + ' a ' + this.nuevo.value + ' en todas sus redes?' + ({{ nombres|tojson }}.includes(this.nuevo.value.trim()) ? '\n\nYa existe una sucursal con ese nombre: se van a unir.' : ''))">
+  <b style="font-size:13px">Renombrar sucursal:</b>
+  <select name="viejo" required>{% for n in nombres %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
+  <span style="color:var(--tx3)">→</span>
+  <input name="nuevo" list="lista-suc" placeholder="Nombre correcto" required style="width:220px">
+  <button class="btn sec">Renombrar</button>
+  <span class="nota" style="margin:0">Cambia el nombre en todas sus redes. Si escribís el nombre de otra sucursal existente, se unen.</span>
+</form>{% endif %}
 <div class="barra-pend" id="barra-pend" hidden><span>Tenés <b id="n-pend">0</b> cambio(s) sin guardar.</span>
   <button class="btn sec" type="button" onclick="location.reload()">Descartar</button>
   <button class="btn" type="button" id="btn-todos" onclick="guardarTodos()">Guardar todos</button></div>

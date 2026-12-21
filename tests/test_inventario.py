@@ -655,6 +655,16 @@ try:
           "Mapa de sucursales: guardar desde la pantalla")
     check(cli.post("/sucursales/guardar", data={"red": "no-es-red", "sucursal": "X"}, follow_redirects=False).headers["location"].startswith("/sucursales?error="),
           "Mapa de sucursales: red inválida avisa y no guarda")
+    # renombrar: cambia todas las redes de esa sucursal
+    sucursales.guardar(con, "10.0.0.0/8", "Sucursal Demo")
+    importar.recalcular(con)
+    _n_antes = Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'")
+    _rr = cli.post("/sucursales/renombrar", data={"viejo": "Sucursal Demo", "nuevo": "Sucursal Demo Bien"}, follow_redirects=False)
+    check(_rr.status_code == 303 and "%282%20red" in _rr.headers["location"] and Qs("SELECT COUNT(*) FROM sucursales_red WHERE sucursal='Sucursal Demo'") == 0
+          and Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo Bien'") == _n_antes, "renombrar sucursal: todas sus redes y sus equipos")
+    check(sucursales.renombrar(con, "Sucursal Demo Bien", "Red 10") == 2 and sucursales.nombres(con) == ["Red 10"], "renombrar a un nombre existente: las une")
+    sucursales.renombrar(con, "Red 10", "Sucursal Demo")
+    importar.recalcular(con)
     _ps = cli.get("/sucursales")
     check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
     import re as _re3
