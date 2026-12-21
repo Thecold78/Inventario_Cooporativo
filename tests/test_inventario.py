@@ -677,6 +677,10 @@ try:
     _ps = cli.get("/sucursales")
     check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
     check("Redes y rangos de Sucursal Demo (1)" in _ps.text and "Agregar a Sucursal Demo" in _ps.text, "editor de sucursal: lista sus redes y permite agregar")
+    _rdsc = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo", "nota": "Piso 3, edificio B"}, follow_redirects=False)
+    check(_rdsc.status_code == 303 and Qs(f"SELECT nota FROM sucursales_red WHERE red='{_r0['red']}'") == "Piso 3, edificio B"
+          and Qs(f"SELECT sucursal FROM sucursales_red WHERE red='{_r0['red']}'") == "Sucursal Demo", "editar la descripción sin quitar la red")
+    check('value="Piso 3, edificio B"' in cli.get("/sucursales").text, "la descripción se ve en el editor y en la tabla")
     import re as _re3
     _kd = _re3.search(r'Sucursales declaradas.*?<div class="v">(\d+)</div>', _ps.text, _re3.S)
     check(_kd and int(_kd.group(1)) == len(sucursales.nombres(con)), f"contador de sucursales declaradas ({_kd and _kd.group(1)})")

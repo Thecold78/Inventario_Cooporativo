@@ -40,14 +40,19 @@
         <button class="btn sec">Renombrar</button></form></div>
     <div><div class="ms-tit">Redes y rangos de {{ f.suc }} ({{ propias|length }})</div>
       <table class="ed-redes">
-      {% for r in propias %}<tr><td><b>{{ r.red }}</b></td>
+      {% set ed = loop.index %}{% for r in propias %}<tr><td><b>{{ r.red }}</b></td>
         <td style="color:var(--tx3);font-size:12.5px">{% if r.manual %}rango a mano{% if r.cubre %} · cubre {{ r.cubre|join(', ') }}{% endif %}{% else %}{{ r.equipos }} equipo(s){% endif %}</td>
+        <td><form method="post" action="/sucursales/guardar" class="filtros ed-desc" style="margin:0;flex-wrap:nowrap">
+          <input type="hidden" name="red" value="{{ r.red }}"><input type="hidden" name="sucursal" value="{{ f.suc }}">
+          <input name="nota" value="{{ r.nota or '' }}" placeholder="Descripción (opcional)" style="width:240px" oninput="this.nextElementSibling.classList.remove('sec');this.nextElementSibling.textContent='Guardar cambio'">
+          <button class="btn sec" data-tip="Guardar la descripción de esta red">Guardar</button></form></td>
         <td><form method="post" action="/sucursales/quitar" style="margin:0" onsubmit="return confirm('¿Quitar {{ r.red }} de {{ f.suc }}?{% if r.cubre %}\n\nEste rango cubre: {{ r.cubre|join(', ') }}. Esas redes vuelven a Sin asignar salvo que otro rango las cubra.{% endif %}')">
           <input type="hidden" name="red" value="{{ r.red }}"><input type="hidden" name="volver" value="ed-{{ loop.index }}"><button class="btn sec quitar">Quitar</button></form></td></tr>
       {% endfor %}</table>
       <form method="post" action="/sucursales/guardar" class="filtros" style="margin:8px 0 0">
         <input type="hidden" name="sucursal" value="{{ f.suc }}">
         <input name="red" placeholder="Agregar red o rango, ej. 192.168.7.0/24" required style="width:280px">
+        <input name="nota" placeholder="Descripción (opcional)" style="width:240px">
         <button class="btn sec">Agregar a {{ f.suc }}</button></form></div>
   </div>
 </td></tr>{% endif %}
@@ -68,7 +73,7 @@
   </span>
 </div>
 <div class="tabla-wrap"><table>
-<tr><th>Red</th><th class="c">Equipos</th><th class="c">En el parque</th><th>Sucursal</th><th>Nota</th><th></th></tr>
+<tr><th>Red</th><th class="c">Equipos</th><th class="c">En el parque</th><th>Sucursal</th><th>Descripción</th><th></th></tr>
 {% for r in redes %}<tr id="r-{{ loop.index }}" data-red="{{ r.red }}" data-suc="{{ r.sucursal or r.por_rango or '' }}" data-form="fr-{{ loop.index }}" class="{{ 'recien' if r.red in guardados }}">
 <td id="red-{{ r.red }}"><b>{{ r.red }}</b>{% if r.manual %}<br><small style="color:var(--tx3)">rango agregado a mano{% if r.cubre %} · cubre {{ r.cubre|length }} red(es) detectada(s){% endif %}</small>{% elif r.actualizado %}<br><small style="color:var(--ok)">✔ guardado {{ r.actualizado|fecha }}{% if r.responsable %} · {{ r.responsable }}{% endif %}</small>{% endif %}
 {% if r.rango %}<br><small style="color:var(--tx3)">cubierta por <a href="#red-{{ r.rango }}" onclick="document.getElementById('red-buscar').value='{{ r.rango }}';redFiltrar();">{{ r.rango }}</a> → {{ r.por_rango }}</small>{% endif %}</td>
@@ -76,7 +81,7 @@
 <td class="c">{{ r.parque }}</td>
 <td><form method="post" action="/sucursales/guardar" id="fr-{{ loop.index }}" class="filtros" style="margin:0"><input type="hidden" name="red" value="{{ r.red }}">
   <input name="sucursal" list="lista-suc" value="{{ r.sucursal or '' }}" placeholder="{{ ('por rango: ' ~ r.por_rango) if r.por_rango else 'Sin asignar' }}" style="width:220px"></form></td>
-<td><input name="nota" form="fr-{{ loop.index }}" value="{{ r.nota or '' }}" placeholder="Opcional" style="width:200px"></td>
+<td><input name="nota" form="fr-{{ loop.index }}" value="{{ r.nota or '' }}" placeholder="Descripción (opcional)" style="width:220px"></td>
 <td style="white-space:nowrap"><button class="btn sec btn-guardar" form="fr-{{ loop.index }}">Guardar</button>
 {% if r.sucursal %}<form method="post" action="/sucursales/quitar" style="display:inline" onsubmit="return confirm('¿Quitar {{ r.red }} de {{ r.sucursal }}?{% if r.cubre %}\n\nEste rango cubre {{ r.cubre|length }} red(es): {{ r.cubre|join(', ') }}. Esas redes vuelven a Sin asignar (salvo que otro rango las cubra).{% else %}\n\nSus equipos vuelven a Sin asignar (salvo que otro rango los cubra).{% endif %}')">
   <input type="hidden" name="red" value="{{ r.red }}"><button class="btn sec quitar" data-tip="Quitar esta red o rango de la sucursal">Quitar</button></form>{% endif %}</td>
@@ -86,7 +91,7 @@
   <b style="font-size:13px">Agregar un rango:</b>
   <input name="red" placeholder="Red, ej. 10.20.0.0/16" required style="width:200px">
   <input name="sucursal" list="lista-suc" placeholder="Sucursal" required style="width:200px">
-  <input name="nota" placeholder="Nota (opcional)" style="width:200px">
+  <input name="nota" placeholder="Descripción (opcional)" style="width:220px">
   <button class="btn">Agregar</button>
 </form>
 
