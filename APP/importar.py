@@ -20,6 +20,7 @@ import backup
 import backup as backup_mod
 import db
 import soporte as soporte_mod
+import sucursales as suc_mod
 import excepciones as exc_mod
 
 EXTENSIONES = {".csv", ".txt", ".tsv", ".xlsx"}
@@ -553,6 +554,7 @@ def reconstruir_equipos(con, cfg):
     dias_parque = cfg.get("dias_parque_activo", 90)
     excs = exc_mod.activas(con)
     sop = soporte_mod.tabla(con)          # soporte de sistemas operativos (definido por el usuario)
+    reglas_suc = suc_mod.reglas(con)      # redes asignadas a sucursales
     grupos_vistos = set()
     con.execute("DELETE FROM equipos")
     por_clave = {}
@@ -792,8 +794,8 @@ def reconstruir_equipos(con, cfg):
                        edr, parches, alerta, backup, ad_estado, ultimo_contacto, duplicado, dup_detalle, faltantes, problemas,
                        fuera_inventario, cant_fuentes, vm_estado, dominio, en_dominio, activo, parque, so_familia,
                        obsoleto, vigente, dias_sin_conexion, anteriores, vm_encendido, a_cubrir, excluidos, baja,
-                       hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte, soporte_fin, s1_no_compat, sin_parcheo)
-                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+                       hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte, soporte_fin, s1_no_compat, sin_parcheo, sucursal)
+                       VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?, ?,?, ?,?, ?,?, ?,?,?, ?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
             clave, nombre, cat, virtual, so, ip,
             int("ad" in f), int("vcenter" in f), int("s1" in f), int("patch" in f), int("nagios" in f), int("veeam" in f),
             edr, parches, alerta, backup, ad_estado, ultimo,
@@ -803,7 +805,8 @@ def reconstruir_equipos(con, cfg):
             dominio, en_dominio, activo, parque, familia,
             int(obsoleto), vigente, dias_sc, ", ".join(sorted(anteriores.get(clave, []))) or None, vm_encendido,
             ", ".join(a_cubrir) if a_cubrir and clave not in reinstalados and not baja and not sin_uso and not apagada else None, excluidos, baja,
-            hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte_est, soporte_fin, s1_no_compat, sin_parcheo))
+            hostname, vm_nombre, ou, sin_uso, ultimo_usuario, so_grupo, soporte_est, soporte_fin, s1_no_compat, sin_parcheo,
+            suc_mod.sucursal(ip, reglas_suc)))
     soporte_mod.asegurar_grupos(con, grupos_vistos)   # sistemas nuevos aparecen en la pantalla para definirlos
     acciones.verificar(con)   # acciones pendientes que la bajada ya confirma
     imp_veeam = con.execute("SELECT mtime FROM importaciones WHERE fuente='veeam'").fetchone()

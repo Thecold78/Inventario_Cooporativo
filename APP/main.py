@@ -20,6 +20,7 @@ import db
 import acciones as acc
 import backup as bkp
 import soporte as sop
+import sucursales as suc
 import excepciones as exc
 import importar as imp
 import views
@@ -86,17 +87,17 @@ def resumen(request: Request):
 @app.get("/equipos", response_class=HTMLResponse)
 def equipos(request: Request, q: str = "", cat: List[str] = Query(default=[]), h: List[str] = Query(default=[]),
             falta: List[str] = Query(default=[]), dom: List[str] = Query(default=[]), parq: List[str] = Query(default=[]),
-            sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
+            sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = "", suc: List[str] = Query(default=[])):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog)
+        total, filas, titulo_h = views.listar_equipos(con, cfg, q, cat, h, falta, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog, suc=suc)
         return render(request, "equipos.html", ctx(
             request, con, pagina="equipos", total=total, filas=filas, titulo_h=titulo_h,
-            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que, "sog": sog}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
+            f={"q": q, "cat": cat, "h": h, "falta": falta, "dom": dom, "parq": parq, "sof": sof, "lic": lic, "que": que, "sog": sog, "suc": suc}, fuentes=db.FUENTES, esp=cfg["controles_esperados"], esp_ap=cfg.get("controles_vm_apagada", []),
             hall=views.hallazgos_def(cfg), qs=request.url.query, tipos_acc=acc.TIPOS, estados_decl=exc.CONTROLES, sistemas=views.sistemas(con),
             grupos_so=views.GRUPOS_SO,
-            filtros=views.opciones_filtros(con, cfg, {"cat": cat, "h": h, "falta": falta, "parq": parq, "dom": dom, "sof": sof}),
+            filtros=views.opciones_filtros(con, cfg, {"cat": cat, "h": h, "falta": falta, "parq": parq, "dom": dom, "sof": sof, "suc": suc}),
             qs_sin_h=urlencode([(k, v) for k, v in request.query_params.multi_items() if k != "h"])))
     finally:
         con.close()
@@ -105,11 +106,11 @@ def equipos(request: Request, q: str = "", cat: List[str] = Query(default=[]), h
 @app.get("/equipos.csv")
 def equipos_csv(q: str = "", cat: List[str] = Query(default=[]), h: List[str] = Query(default=[]),
                 falta: List[str] = Query(default=[]), dom: List[str] = Query(default=[]), parq: List[str] = Query(default=[]),
-                sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = ""):
+                sof: List[str] = Query(default=[]), lic: str = "", que: str = "", sog: str = "", suc: List[str] = Query(default=[])):
     cfg = db.cargar_config()
     con = db.conectar()
     try:
-        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog)
+        _, filas, _ = views.listar_equipos(con, cfg, q, cat, h, falta, limite=1_000_000, dom=dom, parq=parq, sof=sof, lic=lic, que=que, sog=sog, suc=suc)
     finally:
         con.close()
     buf = io.StringIO()
@@ -117,7 +118,7 @@ def equipos_csv(q: str = "", cat: List[str] = Query(default=[]), h: List[str] = 
             "en_nagios", "en_veeam", "edr", "parches", "alerta", "backup", "ad_estado", "ultimo_contacto",
             "duplicado", "dup_detalle", "faltantes", "problemas", "fuera_inventario",
             "vm_estado", "dominio", "en_dominio", "activo", "parque", "so_familia",
-            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "so_grupo", "soporte", "soporte_fin", "s1_no_compat", "sin_parcheo", "dias_s1", "dias_patch", "dias_ad"]
+            "obsoleto", "vigente", "dias_sin_conexion", "anteriores", "vm_encendido", "a_cubrir", "excluidos", "baja", "hostname", "vm_nombre", "ou", "sin_uso", "ultimo_usuario", "so_grupo", "soporte", "soporte_fin", "s1_no_compat", "sin_parcheo", "sucursal", "dias_s1", "dias_patch", "dias_ad"]
     w = csv.writer(buf, delimiter=";")
     w.writerow(cols)
     for r in filas:
@@ -391,6 +392,34 @@ def backup_csv(lista: str = "revisar"):
               "noexigidas": "backup_vms_no_servidores", "todas": "backup_todas"}.get(lista, "backup")
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename={nombre}_{datetime.now():%Y%m%d}.csv"})
+
+
+@app.get("/sucursales", response_class=HTMLResponse)
+def ver_sucursales(request: Request, ok: List[str] = Query(default=[]), error: str = ""):
+    con = db.conectar()
+    try:
+        filas, total = views.resumen_sucursales(con, db.cargar_config())
+        return render(request, "sucursales.html", ctx(request, con, pagina="sucursales", resumen=filas, total=total,
+                                                      columnas=views.COLUMNAS_SUCURSAL, redes=suc.redes(con),
+                                                      nombres=suc.nombres(con), guardados=ok, error=error))
+    finally:
+        con.close()
+
+
+@app.post("/sucursales/guardar")
+async def guardar_sucursal(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        try:
+            red = suc.guardar(con, f.get("red", ""), f.get("sucursal", ""), f.get("nota", ""), f.get("responsable", ""))
+        except ValueError:
+            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")), status_code=303)
+        if f.get("recalcular", "1") == "1":
+            imp.recalcular(con)
+    finally:
+        con.close()
+    return RedirectResponse("/sucursales?ok=" + quote(red) + "#redes", status_code=303)
 
 
 @app.get("/soporte", response_class=HTMLResponse)

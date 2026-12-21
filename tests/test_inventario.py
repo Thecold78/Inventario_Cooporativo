@@ -502,7 +502,7 @@ try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
-    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte"):
+    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte", "/sucursales"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
 except ImportError:
     print("(sin httpx: se omite la prueba de pantallas por HTTP)")
@@ -598,7 +598,7 @@ check(views.listar_equipos(con, cfg, sof=["grupo:windows"])[0] + views.listar_eq
 check(views.listar_equipos(con, cfg, sof=["grupo:windows-server"])[0] + views.listar_equipos(con, cfg, sof=["grupo:windows-estaciones"])[0] == _tw, "Windows Server + Windows estaciones = todo Windows")
 # filtros con casillas: la cantidad de cada opción = lo que lista al elegirla
 _fl = views.opciones_filtros(con, cfg, {})
-check([x["nombre"] for x in _fl] == ["cat", "h", "falta", "parq", "dom", "sof"], "los seis filtros de Equipos")
+check([x["nombre"] for x in _fl] == ["cat", "h", "falta", "parq", "dom", "sof", "suc"], "los siete filtros de Equipos")
 _mal = [(x["nombre"], o["v"], o["n"], views.listar_equipos(con, cfg, **{x["nombre"]: [o["v"]]})[0])
         for x in _fl for o in x["opciones"] if o["n"] and views.listar_equipos(con, cfg, **{x["nombre"]: [o["v"]]})[0] != o["n"]]
 check(not _mal, f"cada opción de filtro lista la cantidad que muestra ({_mal[:3]})")
@@ -610,11 +610,57 @@ check(_h2 == Qs("SELECT COUNT(*) FROM equipos WHERE (" + " OR ".join(f"({views.w
       "Hallazgo: varias opciones = equipos con cualquiera de ellos")
 check(views.listar_equipos(con, cfg, cat=["Servidor"], sof=["grupo:windows-estaciones"])[0] == 0, "filtros distintos se cruzan (y)")
 check(views.listar_equipos(con, cfg, h="sin-edr", cat="Estación")[0] == views.listar_equipos(con, cfg, h=["sin-edr"], cat=["Estación"])[0], "links viejos (texto) = selección de una opción")
+# Mapa de sucursales (redes -> sucursal)
+import sucursales  # noqa: E402
+check(sucursales.normalizar("192.168.6.") == "192.168.6.0/24" and sucursales.normalizar("10.20.0.0/16") == "10.20.0.0/16"
+      and sucursales.normalizar("192.168.6.x") == "192.168.6.0/24", "redes: se aceptan 192.168.6. / .x / CIDR")
+_rg = [(sucursales.ipaddress.ip_network("10.10.0.0/16"), "Grande"), (sucursales.ipaddress.ip_network("10.10.9.0/24"), "Chica")]
+_rg.sort(key=lambda x: -x[0].prefixlen)
+check(sucursales.sucursal("10.10.9.50", _rg) == "Chica" and sucursales.sucursal("10.10.3.1", _rg) == "Grande", "gana el rango más específico")
+check(sucursales.sucursal("172.30.1.1", _rg) == "Sin asignar" and sucursales.sucursal("", _rg) == "Sin IP"
+      and sucursales.sucursal("10.10.9.5, 192.168.1.1", _rg) == "Chica", "Sin asignar, Sin IP y varias IP en un campo")
+_redes = sucursales.redes(con)
+check(_redes and all(r["sucursal"] is None for r in _redes), "redes /24 detectadas solas, todas sin asignar al inicio")
+check(Qs("SELECT COUNT(*) FROM equipos WHERE sucursal NOT IN ('Sin asignar','Sin IP')") == 0, "sin redes asignadas: nadie tiene sucursal")
+_r0 = max(_redes, key=lambda r: r["equipos"])
+sucursales.guardar(con, _r0["red"], "Sucursal Demo")
+sucursales.guardar(con, "10.0.0.0/8", "Red 10")
+importar.recalcular(con)
+check(Qs(f"SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"], "asignar una red ubica a sus equipos")
+_fs, _tot = views.resumen_sucursales(con, cfg)
+check(sum(f["equipos"] for f in _fs) == Qs("SELECT COUNT(*) FROM equipos") == _tot["equipos"], "sucursales: la suma da el total de equipos")
+check(any(f["suc"] == "Sin IP" for f in _fs) and _fs[-1]["suc"] == "Sin IP", "Sin IP al final")
+_mal = []
+for f in _fs:
+    if views.listar_equipos(con, cfg, suc=[f["suc"]])[0] != f["equipos"]:
+        _mal.append((f["suc"], "equipos"))
+    for h_, _t in views.COLUMNAS_SUCURSAL:
+        if views.listar_equipos(con, cfg, suc=[f["suc"]], h=[h_])[0] != f["brechas"][h_]:
+            _mal.append((f["suc"], h_))
+check(not _mal, f"cada número por sucursal coincide con su lista en Equipos ({_mal[:3]})")
+_hb = {x["id"]: x["n"] for x in views.hallazgos(con, cfg)}
+check(all(_tot["brechas"][h_] == _hb[h_] for h_, _t in views.COLUMNAS_SUCURSAL), "totales por sucursal = hallazgos")
+check(views.listar_equipos(con, cfg, q="Sin_Asignar")[0] == 2, "la búsqueda no confunde la OU con la sucursal 'Sin asignar'")
+check(views.listar_equipos(con, cfg, q="Sucursal Demo")[0] == _r0["equipos"], "búsqueda por sucursal")
+sucursales.guardar(con, _r0["red"], "")
+importar.recalcular(con)
+check(Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == 0, "nombre vacío quita la asignación")
 # pantallas
 try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
+    _rsu = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo"}, follow_redirects=False)
+    check(_rsu.status_code == 303 and "ok=" in _rsu.headers["location"] and Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"],
+          "Mapa de sucursales: guardar desde la pantalla")
+    check(cli.post("/sucursales/guardar", data={"red": "no-es-red", "sucursal": "X"}, follow_redirects=False).headers["location"].startswith("/sucursales?error="),
+          "Mapa de sucursales: red inválida avisa y no guarda")
+    _ps = cli.get("/sucursales")
+    check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
+    check("sucursal" in cli.get("/equipos.csv").text.splitlines()[0] and cli.get("/equipos?suc=Sucursal%20Demo").status_code == 200, "columna y filtro Sucursal en Equipos")
+    import re as _re2
+    _ls = set(_re2.findall(r'href="(/equipos\?[^"#]*)"', _ps.text))
+    check(_ls and all(cli.get(u.replace("&amp;", "&")).status_code == 200 for u in _ls), f"los {len(_ls)} links del mapa abren")
     _r2 = cli.get("/equipos?cat=Servidor&cat=Estaci%C3%B3n&h=sin-edr")
     check(_r2.status_code == 200 and "Categoría: <b>2 elegidos</b>" in _r2.text, "pantalla con varias categorías elegidas")
     check(cli.get("/equipos.csv?cat=Servidor&cat=Estaci%C3%B3n").text.count("\n") == _c["Servidor"] + _c["Estación"] + 1, "CSV con varias categorías")

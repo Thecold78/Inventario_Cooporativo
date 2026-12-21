@@ -481,12 +481,15 @@ def opciones_filtros(con, cfg, f):
            {"v": "fuera", "label": "Fuera de dominio", "n": q("SELECT COUNT(*) FROM equipos WHERE COALESCE(en_dominio,0)=0")}]
     dom += [{"v": d, "label": d, "n": n} for d, n in con.execute(
         "SELECT COALESCE(dominio,'Sin dominio'), COUNT(*) FROM equipos GROUP BY 1")]
+    sucs = [{"v": s, "label": s, "n": n} for s, n in con.execute("SELECT COALESCE(sucursal,'Sin IP'), COUNT(*) FROM equipos GROUP BY 1")]
     so_g = [{"v": k, "label": v[0], "n": q(f"SELECT COUNT(*) FROM equipos WHERE {v[1]}"), "atajo": True} for k, v in GRUPOS_SO.items()]
     so_s = [{"v": s["so"], "label": s["so"], "n": s["n"]} for s in sistemas(con)]
     salida = []
     for nombre, titulo, ops in (("cat", "Categoría", ordenar(cats)), ("h", "Hallazgo", ordenar(hall_)),
                                 ("falta", "No está en", ordenar(falta)), ("parq", "Parque", parq),
-                                ("dom", "Dominio", dom[:2] + ordenar(dom[2:])), ("sof", "Sistema", so_g + ordenar(so_s))):
+                                ("dom", "Dominio", dom[:2] + ordenar(dom[2:])), ("sof", "Sistema", so_g + ordenar(so_s)),
+                                ("suc", "Sucursal", ordenar([s for s in sucs if s["v"] not in ("Sin asignar", "Sin IP")])
+                                 + [s for s in sucs if s["v"] in ("Sin asignar", "Sin IP")])):
         sel = _lista(f.get(nombre))
         etiquetas = {o["v"]: o["label"] for o in ops}
         salida.append({"nombre": nombre, "titulo": titulo, "opciones": ops, "sel": sel,
@@ -494,15 +497,19 @@ def opciones_filtros(con, cfg, f):
     return salida
 
 
-def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog=""):
+def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog="", suc=""):
     where, args = ["1=1"], []
-    cats, hs, faltas, doms, parqs = _lista(cat), _lista(h), _lista(falta), _lista(dom), _lista(parq)
+    cats, hs, faltas, doms, parqs, sucs = _lista(cat), _lista(h), _lista(falta), _lista(dom), _lista(parq), _lista(suc)
+    if sucs:
+        where.append(f"COALESCE(sucursal,'Sin IP') IN ({','.join('?' * len(sucs))})")
+        args += sucs
     if sog:
         where.append("so_grupo=?")
         args.append(sog)
     if q:
-        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?)")
-        args += [f"%{q}%"] * 8
+        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?"
+                     " OR (sucursal LIKE ? AND sucursal NOT IN ('Sin asignar','Sin IP')))")
+        args += [f"%{q}%"] * 9
     if cats:
         where.append(f"categoria IN ({','.join('?' * len(cats))})")
         args += cats
@@ -660,3 +667,31 @@ def md(texto):
     s = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
     s = re.sub(r"`(.+?)`", r"<code>\1</code>", s)
     return Markup(s)
+
+
+COLUMNAS_SUCURSAL = [("sin-edr", "Sin SentinelOne"), ("sin-parches", "Sin parches"), ("srv-sin-alerta", "Sin monitoreo"),
+                     ("vm-sin-backup", "Sin backup"), ("so-sin-soporte", "SO sin soporte")]
+
+
+def resumen_sucursales(con, cfg):
+    """Una fila por sucursal (y Sin asignar / Sin IP) con equipos, parque y brechas; los conteos usan las
+    mismas reglas que los hallazgos, así cada número coincide con su lista en Equipos."""
+    defs = {d[0]: d for d in hallazgos_def(cfg)}
+    cols = [f"SUM(CASE WHEN ({where_hallazgo(h, defs[h][4])}) THEN 1 ELSE 0 END)" for h, _ in COLUMNAS_SUCURSAL]
+    sql = f"""SELECT COALESCE(sucursal,'Sin IP') suc, COUNT(*) equipos, SUM(parque=1) parque,
+                     SUM(categoria='Servidor') srv, SUM(categoria='Estación') est,
+                     SUM(parque=1 AND faltantes IS NULL AND problemas IS NULL) completos, {", ".join(cols)}
+              FROM equipos GROUP BY 1"""
+    filas = []
+    for r in con.execute(sql):
+        r = list(r)
+        f = {"suc": r[0], "equipos": r[1], "parque": r[2] or 0, "srv": r[3] or 0, "est": r[4] or 0, "completos": r[5] or 0,
+             "brechas": {h: (r[6 + i] or 0) for i, (h, _) in enumerate(COLUMNAS_SUCURSAL)}}
+        f["pct"] = round(100 * f["completos"] / f["parque"]) if f["parque"] else None
+        filas.append(f)
+    esp = ("Sin asignar", "Sin IP")
+    filas.sort(key=lambda f: (f["suc"] in esp, f["suc"] == "Sin IP", -f["equipos"], f["suc"]))
+    total = {"equipos": sum(f["equipos"] for f in filas), "parque": sum(f["parque"] for f in filas),
+             "srv": sum(f["srv"] for f in filas), "est": sum(f["est"] for f in filas),
+             "brechas": {h: sum(f["brechas"][h] for f in filas) for h, _ in COLUMNAS_SUCURSAL}}
+    return filas, total

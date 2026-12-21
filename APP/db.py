@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.23.0"
+VERSION = "0.24.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -110,7 +110,8 @@ CREATE TABLE IF NOT EXISTS equipos (
     soporte TEXT,                 -- Con soporte, Por vencer, Sin soporte, Sin definir
     soporte_fin TEXT,             -- fecha de fin de soporte (aaaa-mm-dd) si se definió
     s1_no_compat INTEGER,         -- 1 = SentinelOne no soporta su sistema (no pide licencia; si tiene agente, es recuperable)
-    sin_parcheo INTEGER           -- 1 = sistema sin soporte de Microsoft (Patch no pide licencia; si tiene agente, es recuperable)
+    sin_parcheo INTEGER,          -- 1 = sistema sin soporte de Microsoft (Patch no pide licencia; si tiene agente, es recuperable)
+    sucursal TEXT                 -- sucursal según la IP (pantalla Mapa de sucursales); Sin asignar / Sin IP
 );
 
 CREATE TABLE IF NOT EXISTS importaciones (
@@ -132,7 +133,7 @@ NUEVAS_COLUMNAS = [("vm_estado", "TEXT"), ("dominio", "TEXT"), ("en_dominio", "I
                    ("excluidos", "TEXT"), ("baja", "INTEGER"), ("hostname", "TEXT"), ("vm_nombre", "TEXT"),
                    ("ou", "TEXT"), ("sin_uso", "INTEGER"), ("ultimo_usuario", "TEXT"),
                    ("so_grupo", "TEXT"), ("soporte", "TEXT"), ("soporte_fin", "TEXT"),
-                   ("s1_no_compat", "INTEGER"), ("sin_parcheo", "INTEGER")]
+                   ("s1_no_compat", "INTEGER"), ("sin_parcheo", "INTEGER"), ("sucursal", "TEXT")]
 COLUMNAS_AGREGADAS = set()   # columnas creadas al abrir una base vieja: obliga a recalcular
 
 
@@ -154,6 +155,8 @@ def conectar() -> sqlite3.Connection:
     import acciones   # tablas de acciones pendientes (import local: acciones usa db)
     import backup
     import soporte
+    import sucursales
+    sucursales.preparar(con)
     acciones.preparar(con)
     backup.preparar(con)
     soporte.preparar(con)
