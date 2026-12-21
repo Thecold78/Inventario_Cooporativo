@@ -281,3 +281,4 @@ tr.editor-suc td{background:var(--sup2)}
 .ed-grid{display:grid;grid-template-columns:auto 1fr;gap:28px;padding:6px 4px;align-items:start}
 table.ed-redes{width:auto;border:0;margin:4px 0 0}
 table.ed-redes td{padding:4px 12px 4px 0;border:0;background:transparent}
+.toast-error{border-color:var(--crit)!important;background:color-mix(in srgb, var(--crit) 12%, var(--sup))!important}

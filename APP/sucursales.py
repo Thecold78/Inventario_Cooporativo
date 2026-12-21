@@ -148,3 +148,21 @@ def quitar(con, red):
     con.execute("DELETE FROM sucursales_red WHERE red=?", (red,))
     con.commit()
     return red
+
+
+class YaExiste(ValueError):
+    def __init__(self, red, sucursal):
+        super().__init__(f"{red} ya está creada (asignada a {sucursal})")
+        self.red, self.sucursal = red, sucursal
+
+
+def agregar(con, red, nombre, nota="", responsable=""):
+    """Alta de una red o rango nuevo: si ya existe (aunque se escriba distinto), no la toca y avisa."""
+    preparar(con)
+    red = normalizar(red)
+    if not (nombre or "").strip():
+        raise ValueError("falta el nombre de la sucursal")
+    previa = con.execute("SELECT sucursal FROM sucursales_red WHERE red=?", (red,)).fetchone()
+    if previa:
+        raise YaExiste(red, previa[0])
+    return guardar(con, red, nombre, nota, responsable)

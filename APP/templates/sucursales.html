@@ -2,7 +2,8 @@
 {% block titulo %}Mapa de sucursales{% endblock %}
 {% block contenido %}
 <div class="cab"><div><h1>Mapa de sucursales</h1><div class="sub">Cada equipo se ubica en una sucursal según su IP (la más reciente de SentinelOne, Patch Manager o vCenter). Asigná cada red a su sucursal en la tabla de abajo; lo que no cae en ninguna red asignada queda en <b>Sin asignar</b>, y los equipos sin IP en <b>Sin IP</b>. Se guarda sólo en esta PC.</div></div></div>
-{% if error %}<div class="toast-ok" style="border-color:var(--crit)">✘ No se pudo guardar: <b>{{ error }}</b> no es una red válida. Escribila como 192.168.6.0/24 (o 192.168.6.).</div>{% endif %}
+{% if error and existe %}<div class="toast-ok toast-error">✘ No se agregó: la red <b>{{ error }}</b> ya está creada, asignada a <b>{{ existe }}</b>. Si querés cambiarla, editala desde el lápiz ✎ de {{ existe }} o desde su fila en Redes (<a href="#redes" onclick="document.getElementById('red-buscar').value='{{ error }}';redFiltrar();">ver</a>).</div>
+{% elif error %}<div class="toast-ok toast-error">✘ No se pudo guardar: <b>{{ error }}</b> no es una red válida (o falta el nombre de la sucursal). Escribila como 192.168.6.0/24 (o 192.168.6.).</div>{% endif %}
 {% if guardados %}<div class="toast-ok" id="toast-ok">✔ Guardado y aplicado: <b>{{ guardados|join(', ') }}</b>. Los equipos ya se reubicaron.</div>{% endif %}
 
 {% set reales = resumen|rejectattr('suc', 'in', ['Sin asignar', 'Sin IP'])|list %}
@@ -50,7 +51,7 @@
           <input type="hidden" name="red" value="{{ r.red }}"><input type="hidden" name="volver" value="ed-{{ loop.index }}"><button class="btn sec quitar">Quitar</button></form></td></tr>
       {% endfor %}</table>
       <form method="post" action="/sucursales/guardar" class="filtros" style="margin:8px 0 0">
-        <input type="hidden" name="sucursal" value="{{ f.suc }}">
+        <input type="hidden" name="modo" value="agregar"><input type="hidden" name="sucursal" value="{{ f.suc }}">
         <input name="red" placeholder="Agregar red o rango, ej. 192.168.7.0/24" required style="width:280px">
         <input name="nota" placeholder="Descripción (opcional)" style="width:240px">
         <button class="btn sec">Agregar a {{ f.suc }}</button></form></div>
@@ -88,6 +89,7 @@
 </tr>{% else %}<tr><td colspan="6" class="vacio">Todavía no hay equipos con IP: importá las bajadas.</td></tr>{% endfor %}
 </table></div>
 <form method="post" action="/sucursales/guardar" class="filtros" style="margin-top:12px">
+  <input type="hidden" name="modo" value="agregar">
   <b style="font-size:13px">Agregar un rango:</b>
   <input name="red" placeholder="Red, ej. 10.20.0.0/16" required style="width:200px">
   <input name="sucursal" list="lista-suc" placeholder="Sucursal" required style="width:200px">

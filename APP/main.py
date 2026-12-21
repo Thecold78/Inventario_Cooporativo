@@ -395,13 +395,13 @@ def backup_csv(lista: str = "revisar"):
 
 
 @app.get("/sucursales", response_class=HTMLResponse)
-def ver_sucursales(request: Request, ok: List[str] = Query(default=[]), error: str = ""):
+def ver_sucursales(request: Request, ok: List[str] = Query(default=[]), error: str = "", existe: str = ""):
     con = db.conectar()
     try:
         filas, total = views.resumen_sucursales(con, db.cargar_config())
         return render(request, "sucursales.html", ctx(request, con, pagina="sucursales", resumen=filas, total=total,
                                                       columnas=views.COLUMNAS_SUCURSAL, redes=suc.redes(con),
-                                                      nombres=suc.nombres(con), guardados=ok, error=error))
+                                                      nombres=suc.nombres(con), guardados=ok, error=error, existe=existe))
     finally:
         con.close()
 
@@ -412,9 +412,14 @@ async def guardar_sucursal(request: Request):
     con = db.conectar()
     try:
         try:
-            red = suc.guardar(con, f.get("red", ""), f.get("sucursal", ""), f.get("nota", ""), f.get("responsable", ""))
+            if f.get("modo") == "agregar":   # alta: no pisa una red existente
+                red = suc.agregar(con, f.get("red", ""), f.get("sucursal", ""), f.get("nota", ""), f.get("responsable", ""))
+            else:                            # edición de una red existente (sucursal o descripción)
+                red = suc.guardar(con, f.get("red", ""), f.get("sucursal", ""), f.get("nota", ""), f.get("responsable", ""))
+        except suc.YaExiste as e:
+            return RedirectResponse("/sucursales?error=" + quote(e.red) + "&existe=" + quote(e.sucursal) + "#redes", status_code=303)
         except ValueError:
-            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")), status_code=303)
+            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")) + "#redes", status_code=303)
         if f.get("recalcular", "1") == "1":
             imp.recalcular(con)
     finally:

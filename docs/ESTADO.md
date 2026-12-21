@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.24.6 (21/12/2026)
+## Versión actual: 0.24.7 (21/12/2026)
+- 0.24.7: no se pueden repetir redes en el Mapa de sucursales: al **agregar** una red o rango que ya existe (aunque se escriba distinto: 192.168.6., 192.168.6.0 o 192.168.6.0/24) muestra el error "ya está creada, asignada a X" y no la modifica. Editar una red existente desde su fila sigue funcionando.
 - 0.24.6: la tabla "Equipos por sucursal" y la lista de nombres se ordenan alfabéticamente (sin distinguir mayúsculas ni acentos); Sin asignar y Sin IP quedan al final.
 - 0.24.5: en el editor de sucursal (✎) cada red o rango tiene su **descripción editable** con su propio Guardar (sin quitar y volver a agregar), y se puede poner descripción al agregar. "Nota" pasa a llamarse "Descripción".
 - 0.24.4: el lápiz ✎ de cada sucursal abre un **editor de la sucursal**: renombrar, ver todas sus redes y rangos con **Quitar** en cada uno (avisando qué redes cubre un rango) y **agregarle una red o rango**.

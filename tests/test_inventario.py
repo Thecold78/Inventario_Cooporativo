@@ -683,6 +683,16 @@ try:
     check(_rq.status_code == 303 and Qs("SELECT COUNT(*) FROM sucursales_red WHERE red='10.0.0.0/8'") == 0
           and Qs("SELECT COUNT(*) FROM sucursales_red WHERE sucursal='Sucursal Demo'") == 1, "quitar un rango: deja intactas las otras redes de la sucursal")
     check(Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"], "quitar un rango: sus equipos vuelven a Sin asignar")
+    # no se repiten redes: agregar una existente da error y no la modifica
+    _rx = cli.post("/sucursales/guardar", data={"modo": "agregar", "red": _r0["red"][:-4], "sucursal": "Otra"}, follow_redirects=False)
+    check("existe=Sucursal%20Demo" in _rx.headers["location"] and Qs(f"SELECT sucursal FROM sucursales_red WHERE red='{_r0['red']}'") == "Sucursal Demo",
+          "agregar una red existente (escrita distinto): error y no se modifica")
+    check("ya está creada, asignada a <b>Sucursal Demo</b>" in cli.get(_rx.headers["location"]).text, "el error dice a qué sucursal está asignada")
+    _ry = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo", "nota": "editada"}, follow_redirects=False)
+    check("ok=" in _ry.headers["location"] and Qs(f"SELECT nota FROM sucursales_red WHERE red='{_r0['red']}'") == "editada", "editar una red existente sigue funcionando")
+    _rz = cli.post("/sucursales/guardar", data={"modo": "agregar", "red": "172.29.0.0/16", "sucursal": "Nueva"}, follow_redirects=False)
+    check("ok=" in _rz.headers["location"] and Qs("SELECT sucursal FROM sucursales_red WHERE red='172.29.0.0/16'") == "Nueva", "agregar una red nueva funciona")
+    sucursales.quitar(con, "172.29.0.0/16")
     _ps = cli.get("/sucursales")
     check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
     check("Redes y rangos de Sucursal Demo (1)" in _ps.text and "Agregar a Sucursal Demo" in _ps.text, "editor de sucursal: lista sus redes y permite agregar")
