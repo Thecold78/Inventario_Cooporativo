@@ -630,6 +630,15 @@ check(Qs(f"SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0[
 _fs, _tot = views.resumen_sucursales(con, cfg)
 check(sum(f["equipos"] for f in _fs) == Qs("SELECT COUNT(*) FROM equipos") == _tot["equipos"], "sucursales: la suma da el total de equipos")
 check(any(f["suc"] == "Sin IP" for f in _fs) and _fs[-1]["suc"] == "Sin IP", "Sin IP al final")
+sucursales.guardar(con, "172.31.250.0/24", "Zárate")
+sucursales.guardar(con, "172.31.251.0/24", "avellaneda")
+sucursales.guardar(con, "172.31.252.0/24", "Chorroarín")
+_nm = sucursales.nombres(con)
+check(_nm.index("avellaneda") < _nm.index("Chorroarín") < _nm.index("Red 10") < _nm.index("Sucursal Demo") < _nm.index("Zárate"), f"nombres en orden alfabético ({_nm})")
+_fs2 = [f["suc"] for f in views.resumen_sucursales(con, cfg)[0]]
+check(_fs2[-2:] == ["Sin asignar", "Sin IP"] and _fs2[:-2] == sorted(_fs2[:-2], key=lambda s: s.lower()), "tabla por sucursal en orden alfabético")
+for _r_ in ("172.31.250.0/24", "172.31.251.0/24", "172.31.252.0/24"):
+    sucursales.quitar(con, _r_)
 _mal = []
 for f in _fs:
     if views.listar_equipos(con, cfg, suc=[f["suc"]])[0] != f["equipos"]:

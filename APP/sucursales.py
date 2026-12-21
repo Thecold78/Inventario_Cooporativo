@@ -123,8 +123,10 @@ def redes(con):
 
 
 def nombres(con):
+    import unicodedata
     preparar(con)
-    return [r[0] for r in con.execute("SELECT DISTINCT sucursal FROM sucursales_red ORDER BY sucursal")]
+    alfa = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()  # noqa: E731
+    return sorted((r[0] for r in con.execute("SELECT DISTINCT sucursal FROM sucursales_red")), key=alfa)
 
 
 def renombrar(con, viejo, nuevo, responsable=""):

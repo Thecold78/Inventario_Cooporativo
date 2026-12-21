@@ -690,7 +690,9 @@ def resumen_sucursales(con, cfg):
         f["pct"] = round(100 * f["completos"] / f["parque"]) if f["parque"] else None
         filas.append(f)
     esp = ("Sin asignar", "Sin IP")
-    filas.sort(key=lambda f: (f["suc"] in esp, f["suc"] == "Sin IP", -f["equipos"], f["suc"]))
+    import unicodedata
+    alfa = lambda s: unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()  # noqa: E731  (Chorroarín = chorroarin)
+    filas.sort(key=lambda f: (f["suc"] in esp, f["suc"] == "Sin IP", alfa(f["suc"])))   # alfabético; Sin asignar y Sin IP al final
     total = {"equipos": sum(f["equipos"] for f in filas), "parque": sum(f["parque"] for f in filas),
              "srv": sum(f["srv"] for f in filas), "est": sum(f["est"] for f in filas),
              "brechas": {h: sum(f["brechas"][h] for f in filas) for h, _ in COLUMNAS_SUCURSAL}}
