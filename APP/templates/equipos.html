@@ -40,7 +40,7 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 {% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?{{ qs_sin_h|default('') }}" data-tip="Quitar este filtro">✕</a></span></p>{% endif %}
 {% macro celda(presente, estado, app, esperado=True) -%}
   {%- set c = clase(estado) if presente or estado not in ('Falta', None) else 'falta' -%}
-  {%- if c == 'falta' and not esperado %}{% set c = 'na' %}{% set estado = 'No está (no se exige para esta categoría)' %}{% endif -%}
+  {%- if c == 'falta' and not esperado %}{% set c = 'na' %}{% set estado = 'No está (no se exige para este equipo)' %}{% endif -%}
   <td class="c"><span class="ic {{ c }}" data-tip="{{ app }}: {{ estado or ('Presente' if presente else 'No está') }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–','nc':'◌'}[c] }}</span></td>
 {%- endmacro %}
 <form id="masivo" method="post" action="/acciones/registrar"><input type="hidden" name="volver" value="/equipos?{{ qs }}"></form>
@@ -64,7 +64,7 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
   <td>{{ e.categoria }}{% if e.virtual %} <span class="tag">VM</span>{% endif %}{% if e.vm_estado in ('Apagada','Suspendida') %} <span class="tag apag" data-tip="vCenter: {{ e.vm_estado }}. Último encendido: {{ e.vm_encendido|fecha if e.vm_encendido else 'sin dato en la bajada' }}. No se le exige ningún control.">⏻ {{ e.vm_estado|lower }}{% if e.vm_encendido %} · encendida hace {{ e.vm_encendido|dias }} días{% endif %}</span>{% endif %}</td>
   <td style="max-width:240px">{% if e.so and 'deducido' in e.so %}<span class="so-deducido" data-tip="AD no informa el sistema operativo; se deduce por la OU en la que está el equipo. No está confirmado.">≈ {{ e.so.replace(' de AD','') }}</span>{% else %}{{ e.so or '—' }}{% endif %}<br><small style="color:var(--tx3)">{{ e.dominio or 'sin dominio' }}{% if not e.parque %} · fuera del parque{% endif %}</small></td>
   <td style="white-space:nowrap;font-size:12.5px">{% if e.soporte %}<a href="/soporte#{{ e.so_grupo|urlencode }}" class="chip {{ {'Con soporte':'ok','Por vencer':'prob','Sin soporte':'falta','Sin definir':'na'}[e.soporte] }}" data-tip="{{ e.so_grupo }}: {{ e.soporte }}{% if e.soporte_fin %} (fin {{ e.soporte_fin }}){% endif %}">{{ {'Con soporte':'✔','Por vencer':'!','Sin soporte':'✘','Sin definir':'?'}[e.soporte] }} {{ e.soporte_fin[:4] if e.soporte_fin else ('' if e.soporte == 'Con soporte' else 'definir' if e.soporte == 'Sin definir' else '') }}</a>{% else %}<span style="color:var(--tx3)">—</span>{% endif %}</td>
-  {{ celda(e.en_ad, e.ad_estado, 'Active Directory', e.vm_estado not in ('Apagada','Suspendida') and ((e.so_familia or '').startswith('Windows') or (e.so_familia or '') == 'Sin dato' and e.categoria != 'Sin clasificar')) }}
+  {{ celda(e.en_ad, e.ad_estado, 'Active Directory', e.vm_estado not in ('Apagada','Suspendida') and not (e.dominio and not e.en_dominio) and ((e.so_familia or '').startswith('Windows') or (e.so_familia or '') == 'Sin dato' and e.categoria != 'Sin clasificar')) }}
   {{ celda(e.en_vcenter, ('OK' if e.vm_estado == 'Encendida' else (e.vm_estado or 'OK')) if e.en_vcenter else 'No evaluado', 'vCenter') }}
   {{ celda(e.en_s1, e.edr, 'SentinelOne', 'EDR' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}
   {{ celda(e.en_patch, e.parches, 'Patch Manager', 'Parches' in (esp_ap if e.vm_estado in ('Apagada','Suspendida') else esp.get(e.categoria, []))) }}

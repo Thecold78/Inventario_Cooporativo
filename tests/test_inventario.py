@@ -659,6 +659,13 @@ try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
+    # columna AD: un equipo fuera de dominio sin AD no se dibuja como falta
+    import re as _re4
+    _fila_fac = _re4.search(r'<a href="/equipo/FACDEMO01">.*?</tr>', cli.get("/equipos?q=FACDEMO01").text, _re4.S)
+    check(_fila_fac and 'class="ic na" data-tip="Active Directory:' in _fila_fac.group(0) and 'class="ic falta" data-tip="Active Directory:' not in _fila_fac.group(0),
+          "columna AD: fuera de dominio sin AD no es falta")
+    _fila_vit = _re4.search(r'<a href="/equipo/DEMO00001X-U">.*?</tr>', cli.get("/equipos?q=DEMO00001X-U").text, _re4.S)
+    check(_fila_vit is None or 'Active Directory:' in _fila_vit.group(0), "columna AD sigue para el dominio propio")
     _rsu = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo"}, follow_redirects=False)
     check(_rsu.status_code == 303 and "ok=" in _rsu.headers["location"] and Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"],
           "Mapa de sucursales: guardar desde la pantalla")
