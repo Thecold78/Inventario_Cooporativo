@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.24.10"
+VERSION = "0.24.11"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))

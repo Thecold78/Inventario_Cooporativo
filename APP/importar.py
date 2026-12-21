@@ -869,6 +869,18 @@ def recalcular(con, cfg=None):
     con.commit()
 
 
+# Subir este número cuando cambie cómo se LEEN los archivos (no solo las reglas):
+# al iniciar, la app vuelve a importar raw sola para no quedarse con datos mal leídos.
+LECTURA = "2"   # 2: fechas con "a. m." / "p. m." (AD en español)
+
+
+def hace_falta_releer(con):
+    con.execute("CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT)")
+    previa = con.execute("SELECT v FROM app_meta WHERE k='lectura'").fetchone()
+    hay = con.execute("SELECT COUNT(*) FROM registros").fetchone()[0]
+    return bool(hay) and (not previa or previa[0] != LECTURA) and bool(archivos_raw())
+
+
 def recalcular_si_hace_falta(con, cfg=None):
     """Si la base viene de una versión anterior (columnas nuevas vacías), recalcula
     los equipos con los registros ya importados, sin volver a leer raw."""
@@ -1021,6 +1033,8 @@ def importar(solo_diagnostico=False):
         resolver_claves(con)
         reconstruir_equipos(con, cfg)
         guardar_firma(con, cfg)
+        con.execute("CREATE TABLE IF NOT EXISTS app_meta (k TEXT PRIMARY KEY, v TEXT)")
+        con.execute("INSERT OR REPLACE INTO app_meta VALUES ('lectura', ?)", (LECTURA,))
         con.commit()
         n = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
         log.append("")

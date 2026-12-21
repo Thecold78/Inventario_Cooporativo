@@ -54,9 +54,13 @@ def render(request, nombre, contexto):
 def al_iniciar():
     con = db.conectar()
     try:
-        imp.recalcular_si_hace_falta(con)
+        releer = imp.hace_falta_releer(con)
+        if not releer:
+            imp.recalcular_si_hace_falta(con)
     finally:
         con.close()
+    if releer:   # la versión nueva lee los archivos distinto: se vuelve a importar raw
+        ULTIMO_LOG["lineas"] = ["Versión nueva: se volvieron a leer los archivos de raw al iniciar.", ""] + imp.importar()
 
 
 def ctx(request, con, **kw):
