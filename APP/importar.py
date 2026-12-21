@@ -18,6 +18,7 @@ from pathlib import Path
 import acciones
 import backup
 import backup as backup_mod
+import bajas as bajas_mod
 import db
 import soporte as soporte_mod
 import sucursales as suc_mod
@@ -833,6 +834,7 @@ def reconstruir_equipos(con, cfg):
             suc_mod.sucursal(ip, reglas_suc)))
     soporte_mod.asegurar_grupos(con, grupos_vistos)   # sistemas nuevos aparecen en la pantalla para definirlos
     acciones.verificar(con)   # acciones pendientes que la bajada ya confirma
+    bajas_mod.seguir(con)     # registro de bajas: de qué aplicaciones ya salió cada equipo dado de baja
     imp_veeam = con.execute("SELECT mtime FROM importaciones WHERE fuente='veeam'").fetchone()
     if imp_veeam:   # foto del estado de backup con la fecha de la bajada Protected VMs
         backup_mod.guardar_foto(con, datetime.fromtimestamp(imp_veeam[0]).strftime("%Y-%m-%d"))

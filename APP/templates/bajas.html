@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block titulo %}Registro de bajas{% endblock %}
+{% block contenido %}
+<div class="cab"><div><h1>Registro de bajas</h1><div class="sub">Constancia permanente de cada equipo declarado <b>dado de baja</b>: cómo estaba ese día, por qué (la evidencia de su última conexión en cada aplicación), quién lo hizo y en qué fecha dejó de figurar en cada aplicación. <b>No se borra nunca</b>, aunque el equipo ya no esté en ninguna bajada. Se guarda sólo en esta PC (carpeta DATABASE, no se sube a GitHub).</div></div>
+<a class="btn sec" style="white-space:nowrap" href="/bajas.csv?{{ qs }}">Exportar esta vista (CSV)</a></div>
+<div class="kpis" style="margin-bottom:14px">
+{% for e, d in [('Pendiente de quitar', 'Declarados, pero todavía figuran en alguna aplicación'), ('Confirmada', 'Ya no figuran en ninguna aplicación'), ('Reapareció', 'Estaban confirmados y volvieron a aparecer en una bajada'), ('Declaración quitada', 'Se quitó o venció la declaración: el registro queda')] %}
+  <a class="kpi{{ ' sel' if f.estado == e }}" href="/bajas?estado={{ e|urlencode }}"><div class="et">{{ e }}<span class="info" data-tip="{{ d }}">i</span></div><div class="v" {{ 'style=color:var(--adv-tx)' if e in ('Pendiente de quitar', 'Reapareció') and cuentas[e] }}">{{ cuentas[e] }}</div></a>
+{% endfor %}
+</div>
+<form class="filtros" method="get">
+  <select name="estado" onchange="this.form.submit()"><option value="">Todos los estados</option>{% for e in estados %}<option {{ 'selected' if f.estado==e }}>{{ e }}</option>{% endfor %}</select>
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Equipo, serie, IP, usuario, sucursal, motivo o responsable" style="min-width:340px">
+  <button class="btn">Filtrar</button>{% if f.q or f.estado %}<a href="/bajas">Limpiar</a>{% endif %}
+</form>
+<p class="nota">Para dar de baja un equipo: abrilo y declaralo <b>Dado de baja</b>, o marcá varios en <a href="/equipos">Equipos</a> y elegí ese estado. Mientras siga figurando en alguna aplicación aparece en el hallazgo <a href="/equipos?h=baja-sigue">Dados de baja que siguen en las bajadas</a>; cuando sale de todas, queda <b>Confirmada</b> con la fecha.</p>
+<div class="tabla-wrap"><table class="tabla-bajas">
+<tr><th>Equipo</th><th>Declarada</th><th>Motivo y responsable</th><th>Evidencia al declararla<span class="info" data-tip="Última conexión en cada aplicación el día que se declaró la baja.">i</span></th><th>Salida de las aplicaciones</th><th>Estado</th></tr>
+{% for b in filas %}<tr id="b-{{ b.id }}">
+<td><b>{{ b.ficha.get('Equipo', b.clave) }}</b>
+  <br><small style="color:var(--tx3)">{{ [b.ficha.get('Sistema operativo'), b.ficha.get('Sucursal'), b.ficha.get('Serie') and 'serie ' ~ b.ficha.get('Serie')]|select|join(' · ') }}</small>
+  <details class="ficha"><summary>Ficha al darlo de baja</summary><table class="mini">{% for k, v in b.ficha.items() %}<tr><th>{{ k }}</th><td>{{ v|fecha if k == 'Último encendido de la VM' else v }}</td></tr>{% endfor %}
+    <tr><th>Figuraba en</th><td>{{ b.figuraba|join(', ') or 'ninguna aplicación' }}</td></tr></table></details></td>
+<td style="white-space:nowrap">{{ b.declarada|fecha }}{% if b.origen == 'anterior' %}<br><small style="color:var(--tx3)" data-tip="Ya estaba declarado de baja cuando se instaló el registro: la ficha y la evidencia son de ese día.">declarada antes del registro</small>{% endif %}</td>
+<td>{{ b.motivo or '—' }}<br><small style="color:var(--tx3)">{{ b.responsable or 'sin responsable' }}</small></td>
+<td style="font-size:12.5px">{% for app, v in b.evidencia.items() %}<div><span style="color:var(--tx3)">{{ app }}</span> {% if v.texto == 'no figura' %}<span style="color:var(--tx3)">no figuraba</span>{% else %}{{ v.texto }}{% if v.fecha %} <small style="color:var(--tx3)">({{ v.fecha|fecha }})</small>{% endif %}{% endif %}</div>{% else %}—{% endfor %}</td>
+<td style="font-size:12.5px">{% for app, fch in b.salidas %}<div>✔ {{ app }} <small style="color:var(--tx3)">{{ fch|fecha }}</small></div>{% endfor %}{% if b.sigue_en and not b.quitada %}<div style="color:var(--adv-tx)">sigue en: {{ b.sigue_en|join(', ') }}</div>{% endif %}{% if not b.salidas and not b.sigue_en %}—{% endif %}</td>
+<td>{% if b.estado == 'Confirmada' %}<span class="chip ok">✔ Confirmada</span><br><small style="color:var(--tx3)">{{ b.confirmada|fecha }}</small>
+{% elif b.estado == 'Reapareció' %}<span class="chip falta">! Reapareció</span><br><small style="color:var(--tx3)">{{ b.reaparecio|fecha }} · confirmada el {{ b.confirmada|fecha }}</small>
+{% elif b.estado == 'Declaración quitada' %}<span class="chip na">⊘ Declaración quitada</span><br><small style="color:var(--tx3)">{{ b.quitada|fecha }}{% if b.nota_quitada %} · {{ b.nota_quitada }}{% endif %}</small>
+{% else %}<span class="chip prob">Pendiente de quitar</span>{% if b.clave %}<br><small><a href="/equipo/{{ b.clave|urlencode }}">ver equipo</a></small>{% endif %}{% endif %}</td>
+</tr>{% else %}<tr><td colspan="6" class="vacio">{% if f.q or f.estado %}No hay bajas con ese filtro.{% else %}Todavía no se declaró ningún equipo dado de baja.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

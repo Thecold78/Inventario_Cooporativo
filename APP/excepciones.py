@@ -6,6 +6,7 @@ cada importación. Puede tener vencimiento: vencida, deja de aplicarse.
 """
 from datetime import date, datetime, timedelta
 
+import bajas
 import db
 
 CONTROLES = {
@@ -75,6 +76,8 @@ def agregar(con, clave, control, motivo="", responsable="", vence=None):
                  ahora(), vence or None))
     registrar(con, clave, control, "Actualizado" if previa else "Declarado", motivo, responsable,
               f"vence {vence}" if vence else None)
+    if control == "Baja":   # registro permanente: ficha del equipo y evidencia de hoy
+        bajas.registrar(con, clave, motivo, responsable)
     depurar(con)
     con.commit()
 
@@ -84,6 +87,9 @@ def quitar(con, exc_id, motivo="", responsable=""):
     r = con.execute("SELECT * FROM excepciones WHERE id=?", (int(exc_id),)).fetchone()
     if r:
         registrar(con, r["clave"], r["control"], "Quitado", motivo, responsable)
+        if r["control"] == "Baja":
+            bajas.quitar(con, r["clave"], ("Quitada" + (f" por {responsable.strip()}" if (responsable or "").strip() else "")
+                                           + (f": {motivo.strip()}" if (motivo or "").strip() else "")))
     con.execute("DELETE FROM excepciones WHERE id=?", (int(exc_id),))
     depurar(con)
     con.commit()
@@ -95,6 +101,8 @@ def procesar_vencidas(con):
     vencidas = con.execute("SELECT * FROM excepciones WHERE vence IS NOT NULL AND vence < ?", (hoy,)).fetchall()
     for r in vencidas:
         registrar(con, r["clave"], r["control"], "Vencido", r["motivo"], r["responsable"], f"venció el {r['vence']}")
+        if r["control"] == "Baja":
+            bajas.quitar(con, r["clave"], f"la declaración venció el {r['vence']}")
         con.execute("DELETE FROM excepciones WHERE id=?", (r["id"],))
     if vencidas:
         depurar(con)

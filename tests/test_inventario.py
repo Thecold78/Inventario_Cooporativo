@@ -764,6 +764,74 @@ try:
     check("Guardado y aplicado" in _rs.text and "✔ guardado" in _rs.text, "la pantalla confirma lo guardado y marca la fila")
     r2 = cli.post("/soporte/guardar", data={"grupo": "Linux Red Hat", "modo": "indefinido", "recalcular": "0"}, follow_redirects=False)
     check(r2.status_code == 303 and soporte.tabla(con)["Linux Red Hat"]["fin"] == "indefinido", "guardar todos: guarda cada fila (recalcula al final)")
+    # ---- Registro de bajas: ficha, evidencia, salida de cada aplicación, confirmación, reaparición ----
+    import bajas
+    import csv as _csv_b
+    _bk = con.execute("""SELECT clave FROM equipos WHERE en_s1=1 AND en_patch=1 AND en_ad=1 AND COALESCE(baja,0)=0
+                         AND COALESCE(obsoleto,0)=0 AND clave NOT IN (SELECT clave FROM bajas_registro) ORDER BY clave LIMIT 1""").fetchone()[0]
+    _rb1 = cli.post("/acciones/registrar", data={"clave": [_bk], "tipo": "est:Baja", "detalle": "90 días sin logueo", "responsable": "tester",
+                                                 "volver": "/equipos"}, follow_redirects=False)
+    _reg = bajas.listar(con, clave=_bk)
+    check(_rb1.status_code == 303 and len(_reg) == 1, "bajas: declarar Dado de baja abre un registro")
+    check(_reg and _reg[0]["motivo"] == "90 días sin logueo" and _reg[0]["responsable"] == "tester"
+          and _reg[0]["ficha"].get("Equipo") and "SentinelOne" in _reg[0]["evidencia"] and "AD" in _reg[0]["evidencia"],
+          "bajas: guarda motivo, responsable, ficha y evidencia de conexión")
+    check(_reg and _reg[0]["estado"] == "Pendiente de quitar" and set(["Active Directory", "SentinelOne", "Patch Manager"]) <= set(_reg[0]["sigue_en"]),
+          "bajas: pendiente mientras sigue en las aplicaciones")
+    _orig = {}
+    def _sacar(fuentes_nombre):
+        for f_ in pathlib.Path(os.environ["INVENTARIO_RAW"]).glob("*.csv"):
+            if not any(n in f_.name for n in fuentes_nombre):
+                continue
+            _orig.setdefault(f_, f_.read_bytes())
+            enc_, filas_ = importar.leer_texto(f_)
+            sep_ = ";" if f_.read_text(encoding="utf-8-sig").splitlines()[0].count(";") > f_.read_text(encoding="utf-8-sig").splitlines()[0].count(",") else ","
+            with f_.open("w", encoding="utf-8-sig", newline="") as h_:
+                w_ = _csv_b.writer(h_, delimiter=sep_)
+                w_.writerow(enc_)
+                for fila_ in filas_:
+                    if any(importar.clave_equipo(v_) == _bk for v_ in fila_.values() if v_ and len(v_) < 60):
+                        continue
+                    w_.writerow([fila_[c_] for c_ in enc_])
+    _sacar(["SentinelOne"])
+    importar.importar()
+    _reg = bajas.listar(con, clave=_bk)[0]
+    check([a for a, _ in _reg["salidas"]] == ["SentinelOne"] and "SentinelOne" not in _reg["sigue_en"] and _reg["estado"] == "Pendiente de quitar",
+          f"bajas: anota la fecha de salida de SentinelOne ({_reg['salidas']}, sigue en {_reg['sigue_en']})")
+    _sacar(["Active_Directory", "PatchManager", "Vcenter", "nagios"])
+    importar.importar()
+    _reg = bajas.listar(con, clave=_bk)[0]
+    check(_reg["estado"] == "Confirmada" and _reg["confirmada"] and not _reg["sigue_en"], f"bajas: confirmada al salir de todas ({_reg['estado']}, sigue en {_reg['sigue_en']})")
+    check(con.execute("SELECT COUNT(*) FROM equipos WHERE clave=?", (_bk,)).fetchone()[0] == 0, "bajas: el equipo ya no está en la app")
+    _rv = cli.get("/equipo/" + _bk, follow_redirects=False)
+    check(_rv.status_code in (302, 303, 307) and "/bajas?q=" in _rv.headers.get("location", ""), "bajas: el link del equipo lleva a su registro")
+    _pg = cli.get("/bajas?q=" + _bk)
+    check(_pg.status_code == 200 and "90 días sin logueo" in _pg.text and "Confirmada" in _pg.text and "Ficha al darlo de baja" in _pg.text,
+          "bajas: la pantalla muestra ficha, motivo y confirmación")
+    _cs = cli.get("/bajas.csv?q=" + _bk)
+    check(_cs.status_code == 200 and "evidencia_al_declarar" in _cs.text and _cs.text.count("\n") == 2 and "Confirmada" in _cs.text, "bajas: exportar CSV")
+    # depurar el historial no lo borra (registro permanente)
+    con.execute("UPDATE bajas_registro SET declarada='2020-01-01 10:00', confirmada='2020-02-01 10:00' WHERE clave=?", (_bk,)); con.commit()
+    exc.depurar(con); acciones.depurar(con); con.commit()
+    check(len(bajas.listar(con, clave=_bk)) == 1, "bajas: no se depura con el historial de 90 días")
+    for f_, b_ in _orig.items():
+        f_.write_bytes(b_)
+    importar.importar()
+    _reg = bajas.listar(con, clave=_bk)[0]
+    check(_reg["estado"] == "Reapareció" and _reg["reaparecio"], "bajas: avisa si el equipo vuelve a aparecer")
+    check(bajas.contar(con)["Reapareció"] == 1 and 'href="/bajas"' in cli.get("/").text, "bajas: contador y menú")
+    _xid = con.execute("SELECT id FROM excepciones WHERE clave=? AND control='Baja'", (_bk,)).fetchone()[0]
+    exc.quitar(con, _xid, "se reutiliza", "tester")
+    _reg = bajas.listar(con, clave=_bk)[0]
+    check(_reg["estado"] == "Declaración quitada" and "se reutiliza" in (_reg["nota_quitada"] or ""), "bajas: quitar la declaración deja el registro marcado")
+    # una baja declarada antes de existir el registro se registra sola
+    _bk2 = con.execute("SELECT clave FROM equipos WHERE COALESCE(baja,0)=0 AND clave NOT IN (SELECT clave FROM bajas_registro) ORDER BY clave LIMIT 1").fetchone()[0]
+    con.execute("INSERT INTO excepciones (clave, control, motivo, responsable, creada) VALUES (?,?,?,?,?)", (_bk2, "Baja", "vieja", "x", "2025-01-01 09:00"))
+    con.commit()
+    _c2 = db.conectar()
+    _r2 = bajas.listar(_c2, clave=_bk2)
+    check(len(_r2) == 1 and _r2[0]["origen"] == "anterior" and _r2[0]["declarada"] == "2025-01-01 09:00", "bajas: las declaradas antes del registro se registran solas")
+    _c2.close()
 except ImportError:
     pass
 con.close()

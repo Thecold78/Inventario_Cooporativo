@@ -19,6 +19,7 @@ import cruce
 import db
 import acciones as acc
 import backup as bkp
+import bajas as baj
 import soporte as sop
 import sucursales as suc
 import excepciones as exc
@@ -137,13 +138,15 @@ def equipo(request: Request, clave: str):
     con = db.conectar()
     try:
         eq, regs = views.detalle_equipo(con, clave)
-        if not eq:
+        if not eq:   # ya no figura en ninguna bajada: si se dio de baja, mostrar su registro
+            if con.execute("SELECT 1 FROM bajas_registro WHERE clave=?", (clave,)).fetchone():
+                return RedirectResponse("/bajas?q=" + quote(clave))
             return RedirectResponse("/equipos")
         return render(request, "equipo.html", ctx(
             request, con, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
             excs=exc.listar(con, clave), opciones=exc.CONTROLES, hist=exc.historial(con, clave),
             accs=acc.listar(con, clave, estado="todas"), tipos_acc=acc.TIPOS, auto_acc=acc.AUTO,
-            hist_acc=acc.historial(con, clave)))
+            hist_acc=acc.historial(con, clave), bajas_eq=baj.listar(con, clave=clave)))
     finally:
         con.close()
 
@@ -264,6 +267,36 @@ def acciones_csv(estado: str = "pendientes", tipo: str = "", q: str = ""):
         w.writerow([r.get(c) for c in cols])
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=acciones.csv"})
+
+
+@app.get("/bajas", response_class=HTMLResponse)
+def ver_bajas(request: Request, q: str = "", estado: str = ""):
+    con = db.conectar()
+    try:
+        return render(request, "bajas.html", ctx(
+            request, con, pagina="bajas", filas=baj.listar(con, q=q, estado_f=estado), estados=baj.ESTADOS,
+            cuentas=baj.contar(con), f={"q": q, "estado": estado}, qs=request.url.query))
+    finally:
+        con.close()
+
+
+@app.get("/bajas.csv")
+def bajas_csv(q: str = "", estado: str = ""):
+    con = db.conectar()
+    try:
+        filas = baj.listar(con, q=q, estado_f=estado)
+    finally:
+        con.close()
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(["declarada", "responsable", "motivo", "evidencia_al_declarar"] + baj.CAMPOS_CSV
+               + ["figuraba_en", "salidas", "sigue_en", "estado", "confirmada", "reaparecio", "quitada", "nota_quitada"])
+    for b in filas:
+        w.writerow([b["declarada"], b["responsable"], b["motivo"], b["evidencia_txt"]] + [b["ficha"].get(c) for c in baj.CAMPOS_CSV]
+                   + [", ".join(b["figuraba"]), ", ".join(f"{a} {d}" for a, d in b["salidas"]), ", ".join(b["sigue_en"]),
+                      b["estado"], b["confirmada"], b["reaparecio"], b["quitada"], b["nota_quitada"]])
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=registro_bajas.csv"})
 
 
 @app.get("/excepciones", response_class=HTMLResponse)

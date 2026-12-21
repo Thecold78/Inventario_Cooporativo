@@ -35,6 +35,10 @@
 {% if hist_acc %}<h3 style="font-size:13px;margin:16px 0 6px;color:var(--tx2)">Historial de acciones de este equipo</h3>
 <table>{% for h in hist_acc %}<tr><td style="width:130px">{{ h.fecha|fecha }}</td><td style="width:170px"><span class="chip {{ 'ok' if h.movimiento in ('Hecha','Resuelta según la bajada') else ('na' if h.movimiento == 'Descartada' else 'prob') }}">{{ h.movimiento }}</span></td><td>{{ h.descripcion }}</td><td style="color:var(--tx2)">{{ h.nota or '' }}</td><td style="color:var(--tx2)">{{ h.responsable or '' }}</td></tr>{% endfor %}</table>{% endif %}
 </div>
+{% if bajas_eq %}<div class="tarjeta" style="margin-bottom:16px"><h2>Registro de bajas</h2>
+{% for b in bajas_eq %}<p style="margin:6px 0">Declarado dado de baja el <b>{{ b.declarada|fecha }}</b>{% if b.responsable %} por <b>{{ b.responsable }}</b>{% endif %}{% if b.motivo %}: {{ b.motivo }}{% endif %}.
+ Evidencia ese día: {{ b.evidencia_txt or '—' }}. Estado: <b>{{ b.estado }}</b>{% if b.sigue_en and not b.quitada %} (sigue en {{ b.sigue_en|join(', ') }}){% endif %}.</p>{% endfor %}
+<a href="/bajas?q={{ eq.clave|urlencode }}">Ver en el Registro de bajas</a></div>{% endif %}
 <div class="tarjeta" style="margin-bottom:16px"><h2>Estado declarado por infraestructura</h2>
 <p class="nota">Si un control no corresponde a este equipo (por ejemplo, no requiere monitoreo) o el equipo está dado de baja, declaralo acá. Deja de contar como brecha y se respeta en cada importación. Se guarda sólo en esta PC.</p>
 {% if excs %}<table style="margin-bottom:12px"><tr><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
