@@ -308,7 +308,7 @@ txt = "\n".join(cruce.resumen_texto(con))
 check("DEMO0" not in txt and "SRVDEMO" not in txt, "el resumen no muestra nombres de equipos")
 try:
     env.get_template("cruce.html").render(**base, pagina="cruce", a=a)
-    env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90)
+    env.get_template("excepciones.html").render(**base, pagina="excepciones", filas=exc.listar(con), hist=exc.historial(con), q="", dias_hist=90, bajas_cuentas={"Pendiente de quitar": 1, "Confirmada": 0, "Reapareció": 0, "Declaración quitada": 0})
     env.get_template("equipo.html").render(**base, pagina="equipos", eq=eq, regs=regs, controles=views.CONTROLES,
                                            excs=exc.listar(con, "SRVDEMO12"), opciones=exc.CONTROLES, hist=exc.historial(con),
                                            accs=[], tipos_acc=acciones.TIPOS, auto_acc=acciones.AUTO, hist_acc=[])
@@ -824,6 +824,18 @@ try:
     exc.quitar(con, _xid, "se reutiliza", "tester")
     _reg = bajas.listar(con, clave=_bk)[0]
     check(_reg["estado"] == "Declaración quitada" and "se reutiliza" in (_reg["nota_quitada"] or ""), "bajas: quitar la declaración deja el registro marcado")
+    # Estados declarados ya no muestra bajas; se quitan desde el Registro de bajas
+    _bk3 = con.execute("SELECT clave FROM equipos WHERE COALESCE(baja,0)=0 AND clave NOT IN (SELECT clave FROM bajas_registro) ORDER BY clave DESC LIMIT 1").fetchone()[0]
+    cli.post("/acciones/registrar", data={"clave": [_bk3], "tipo": "est:Baja", "detalle": "prueba pantalla", "volver": "/equipos"})
+    _pe = cli.get("/excepciones").text
+    check(_bk3 not in _pe and "Registro de bajas" in _pe, "Estados declarados: sin bajas, con link al registro")
+    check(all(h_["control"] != "Baja" for h_ in exc.historial(con, sin_bajas=True)) and "Dado de baja" not in cli.get("/historial.csv").text, "historial sin bajas")
+    _b3 = bajas.listar(con, clave=_bk3)[0]
+    _pb = cli.get("/bajas?q=" + _bk3).text
+    check(_b3["exc_id"] and f'/excepcion/{_b3["exc_id"]}/quitar' in _pb, "Registro de bajas: botón Quitar declaración")
+    cli.post(f'/excepcion/{_b3["exc_id"]}/quitar', data={"motivo": "error", "responsable": "t", "volver": "/bajas"})
+    check(bajas.listar(con, clave=_bk3)[0]["estado"] == "Declaración quitada"
+          and con.execute("SELECT COALESCE(baja,0) FROM equipos WHERE clave=?", (_bk3,)).fetchone()[0] == 0, "quitar desde el registro: vuelve al reporte y el registro queda")
     # una baja declarada antes de existir el registro se registra sola
     _bk2 = con.execute("SELECT clave FROM equipos WHERE COALESCE(baja,0)=0 AND clave NOT IN (SELECT clave FROM bajas_registro) ORDER BY clave LIMIT 1").fetchone()[0]
     con.execute("INSERT INTO excepciones (clave, control, motivo, responsable, creada) VALUES (?,?,?,?,?)", (_bk2, "Baja", "vieja", "x", "2025-01-01 09:00"))

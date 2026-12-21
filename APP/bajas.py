@@ -188,6 +188,8 @@ def _decorar(con, b):
         e = con.execute("SELECT * FROM equipos WHERE clave=?", (b["clave"],)).fetchone()
         d["sigue_en"] = [NOMBRE_APP[a] for a in _figura(e)]
     d["estado"] = estado(b)
+    x = None if b["quitada"] else con.execute("SELECT id FROM excepciones WHERE clave=? AND control='Baja'", (b["clave"],)).fetchone()
+    d["exc_id"] = x[0] if x else None
     return d
 
 

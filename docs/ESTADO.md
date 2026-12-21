@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.25.0 (21/12/2026)
+## Versión actual: 0.25.1 (21/12/2026)
+- 0.25.1: **Estados declarados** queda solo para los controles excluidos (monitoreo, backup, SentinelOne, Patch Manager); las bajas se ven y se quitan desde el **Registro de bajas** (cada baja vigente tiene "Quitar declaración"). Se declaran igual que antes. El historial y su CSV ya no repiten las bajas.
 - 0.25.0: nueva pantalla **Registro de bajas** (menú izquierdo). Cada equipo declarado *Dado de baja* guarda una **ficha fija** de cómo estaba ese día (nombre, hostname, serie, IP, sucursal, sistema, OU, último usuario, categoría, en qué aplicaciones figuraba) y la **evidencia** (última conexión en SentinelOne, Patch Manager y AD, con días). Después de cada importación anota la **fecha en que dejó de figurar en cada aplicación** y la **confirma** cuando ya no está en ninguna; avisa si **reaparece**. Si se quita o vence la declaración, el registro queda marcado. **No se borra nunca** (a diferencia del historial de 90 días). Exportable a CSV. Las bajas ya declaradas antes de esta versión se registran solas con la ficha del día de la actualización. Un equipo que ya no figura en las bajadas lleva a su registro.
 - 0.24.12: en el Mapa de sucursales la sección **Redes** se puede contraer y desplegar (▸/▾), con el total de redes y cuántas faltan asignar en el título. Recuerda si la dejaste abierta o cerrada, y se abre sola al guardar, ante un error o al ir a una red desde un link.
 - 0.24.11: al iniciar una versión que lee los archivos de otra forma, la app **vuelve a importar raw sola** (antes solo recalculaba con lo ya leído, y las fechas de AD con "p. m." seguían "sin dato" hasta que cambiara el archivo). Un equipo en AD sin fecha de último inicio se muestra con "!" ("Sin fecha de inicio"), no con "–".

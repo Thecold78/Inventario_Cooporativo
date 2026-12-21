@@ -110,10 +110,13 @@ def procesar_vencidas(con):
     return len(vencidas)
 
 
-def historial(con, clave=None, q=""):
+def historial(con, clave=None, q="", sin_bajas=False):
     preparar(con)
     depurar(con)
+    con.commit()
     sql, args = "SELECT * FROM historial WHERE 1=1", []
+    if sin_bajas:   # las bajas tienen su propio registro permanente (pantalla Registro de bajas)
+        sql += " AND control<>'Baja'"
     if clave:
         sql += " AND clave=?"
         args.append(clave)

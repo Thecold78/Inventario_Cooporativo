@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block titulo %}Estados declarados{% endblock %}
 {% block contenido %}
-<div class="cab"><div><h1>Estados declarados</h1><div class="sub">Lo que infraestructura declaró para cada equipo: controles que no corresponden o equipos dados de baja. Se guarda sólo en esta PC (no se sube a GitHub). Para declarar uno nuevo, abrí el equipo y usá "Estado declarado".</div></div></div>
+<div class="cab"><div><h1>Estados declarados</h1><div class="sub">Lo que infraestructura declaró para cada equipo: controles que no corresponden a cada equipo (monitoreo, backup, SentinelOne, Patch Manager). Se guarda sólo en esta PC (no se sube a GitHub). Para declarar uno nuevo, abrí el equipo y usá "Estado declarado".</div></div></div>
+{% set nb = bajas_cuentas['Pendiente de quitar'] + bajas_cuentas['Confirmada'] + bajas_cuentas['Reapareció'] %}
+<p class="nota">Los equipos <b>dados de baja</b> están en el <a href="/bajas">Registro de bajas</a>{% if nb %} ({{ nb }} vigente{{ 's' if nb != 1 }}){% endif %}, con su ficha, la evidencia y la fecha en que salieron de cada aplicación. Se declaran igual: desde el equipo o marcando varios en Equipos.</p>
 <div class="tabla-wrap"><table>
 <tr><th colspan="7" style="font-size:12.5px">Vigentes</th></tr>
 <tr><th>Equipo</th><th>Estado</th><th>Motivo</th><th>Responsable</th><th>Declarado</th><th>Vence</th><th></th></tr>
@@ -10,7 +12,7 @@
 <td><span class="chip na">⊘ {{ x.descripcion }}</span>{% if not x.vigente %} <span class="chip prob">vencido</span>{% endif %}</td>
 <td>{{ x.motivo or '—' }}</td><td>{{ x.responsable or '—' }}</td><td>{{ x.creada|fecha }}</td><td>{{ x.vence or 'sin vencimiento' }}</td>
 <td><form method="post" action="/excepcion/{{ x.id }}/quitar" class="filtros" style="margin:0;flex-wrap:nowrap"><input type="hidden" name="volver" value="/excepciones"><input name="motivo" placeholder="Motivo (opcional)" style="width:150px"><input name="responsable" placeholder="Quién" style="width:90px"><button class="btn sec">Quitar</button></form></td>
-</tr>{% else %}<tr><td colspan="7" class="vacio">Todavía no hay estados declarados.</td></tr>{% endfor %}
+</tr>{% else %}<tr><td colspan="7" class="vacio">No hay controles excluidos declarados.</td></tr>{% endfor %}
 </table></div>
 <div class="cab" style="margin-top:26px"><div><h2 style="font-size:17px">Historial de movimientos</h2><div class="sub">Últimos {{ dias_hist }} días: lo más viejo se borra solo. Declarado, actualizado, quitado o vencido.</div></div>
 <a class="btn sec" href="/historial.csv?q={{ q|urlencode }}">Exportar historial (CSV)</a></div>

@@ -28,7 +28,9 @@
 <td>{% if b.estado == 'Confirmada' %}<span class="chip ok">✔ Confirmada</span><br><small style="color:var(--tx3)">{{ b.confirmada|fecha }}</small>
 {% elif b.estado == 'Reapareció' %}<span class="chip falta">! Reapareció</span><br><small style="color:var(--tx3)">{{ b.reaparecio|fecha }} · confirmada el {{ b.confirmada|fecha }}</small>
 {% elif b.estado == 'Declaración quitada' %}<span class="chip na">⊘ Declaración quitada</span><br><small style="color:var(--tx3)">{{ b.quitada|fecha }}{% if b.nota_quitada %} · {{ b.nota_quitada }}{% endif %}</small>
-{% else %}<span class="chip prob">Pendiente de quitar</span>{% if b.clave %}<br><small><a href="/equipo/{{ b.clave|urlencode }}">ver equipo</a></small>{% endif %}{% endif %}</td>
+{% else %}<span class="chip prob">Pendiente de quitar</span>{% if b.clave %}<br><small><a href="/equipo/{{ b.clave|urlencode }}">ver equipo</a></small>{% endif %}{% endif %}
+{% if b.exc_id %}<details class="ficha"><summary>Quitar declaración</summary><form method="post" action="/excepcion/{{ b.exc_id }}/quitar" class="filtros" style="margin:6px 0 0;flex-wrap:wrap" onsubmit="return confirm('¿Quitar la declaración de baja de {{ b.clave }}? Vuelve a contar en el reporte. El registro queda como Declaración quitada.')">
+  <input type="hidden" name="volver" value="/bajas?{{ qs }}"><input name="motivo" placeholder="Motivo" style="width:130px"><input name="responsable" placeholder="Quién" style="width:80px"><button class="btn sec">Quitar</button></form></details>{% endif %}</td>
 </tr>{% else %}<tr><td colspan="6" class="vacio">{% if f.q or f.estado %}No hay bajas con ese filtro.{% else %}Todavía no se declaró ningún equipo dado de baja.{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

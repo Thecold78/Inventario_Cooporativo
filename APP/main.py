@@ -303,8 +303,10 @@ def bajas_csv(q: str = "", estado: str = ""):
 def ver_excepciones(request: Request, q: str = ""):
     con = db.conectar()
     try:
-        return render(request, "excepciones.html", ctx(request, con, pagina="excepciones", filas=exc.listar(con),
-                                                       hist=exc.historial(con, q=q), q=q,
+        return render(request, "excepciones.html", ctx(request, con, pagina="excepciones",
+                                                       filas=[x for x in exc.listar(con) if x["control"] != "Baja"],
+                                                       hist=exc.historial(con, q=q, sin_bajas=True), q=q,
+                                                       bajas_cuentas=baj.contar(con),
                                                        dias_hist=db.cargar_config().get("dias_historial", 90)))
     finally:
         con.close()
@@ -314,7 +316,7 @@ def ver_excepciones(request: Request, q: str = ""):
 def historial_csv(q: str = ""):
     con = db.conectar()
     try:
-        filas = exc.historial(con, q=q)
+        filas = exc.historial(con, q=q, sin_bajas=True)
     finally:
         con.close()
     buf = io.StringIO()
