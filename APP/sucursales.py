@@ -107,14 +107,18 @@ def redes(con):
     out = []
     for n in sorted(set(cuenta) | set(definidas), key=lambda x: ipaddress.ip_network(x)):
         d = definidas.get(n)
-        heredada = None
+        heredada, rango = None, None
         if not d:   # puede estar cubierta por un rango más grande (ej. /16)
             net = ipaddress.ip_network(n)
-            heredada = next((nombre for red, nombre in regl if net.subnet_of(red) if red.version == 4), None)
+            rango, heredada = next(((str(red), nombre) for red, nombre in regl if red.version == 4 and net.subnet_of(red)), (None, None))
         out.append({"red": n, "equipos": cuenta.get(n, {}).get("equipos", 0), "parque": cuenta.get(n, {}).get("parque", 0),
-                    "sucursal": d["sucursal"] if d else None, "por_rango": heredada,
+                    "sucursal": d["sucursal"] if d else None, "por_rango": heredada, "rango": rango,
                     "nota": d["nota"] if d else None, "actualizado": d["actualizado"] if d else None,
-                    "responsable": d["responsable"] if d else None, "manual": bool(d) and n not in cuenta})
+                    "responsable": d["responsable"] if d else None, "manual": bool(d) and n not in cuenta,
+                    "cubre": [] })
+    for r in out:   # en cada rango, cuántas redes detectadas quedan cubiertas por él
+        if r["sucursal"]:
+            r["cubre"] = [x["red"] for x in out if x["rango"] == r["red"]]
     return out
 
 
@@ -133,3 +137,12 @@ def renombrar(con, viejo, nuevo, responsable=""):
                     (nuevo, datetime.now().strftime("%Y-%m-%d %H:%M"), (responsable or "").strip() or None, viejo)).rowcount
     con.commit()
     return n
+
+
+def quitar(con, red):
+    """Quita la asignación de una red o rango. Devuelve la red normalizada."""
+    preparar(con)
+    red = normalizar(red)
+    con.execute("DELETE FROM sucursales_red WHERE red=?", (red,))
+    con.commit()
+    return red

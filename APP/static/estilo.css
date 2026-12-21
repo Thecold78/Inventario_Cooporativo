@@ -274,3 +274,10 @@ tr.job-vms td{background:var(--sup2)}
 .tabla-wrap td > input:not([type=checkbox]):not([type=hidden]) { font: inherit; font-size: 13px; padding: 6px 9px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup); color: var(--tx); }
 a.renombrar{color:var(--tx3);text-decoration:none;margin-left:4px;font-size:13px}
 a.renombrar:hover{color:var(--acento)}
+.btn.quitar:hover{border-color:var(--crit);color:var(--crit)}
+
+/* Editor de sucursal (lápiz) */
+tr.editor-suc td{background:var(--sup2)}
+.ed-grid{display:grid;grid-template-columns:auto 1fr;gap:28px;padding:6px 4px;align-items:start}
+table.ed-redes{width:auto;border:0;margin:4px 0 0}
+table.ed-redes td{padding:4px 12px 4px 0;border:0;background:transparent}

@@ -665,8 +665,18 @@ try:
     check(sucursales.renombrar(con, "Sucursal Demo Bien", "Red 10") == 2 and sucursales.nombres(con) == ["Red 10"], "renombrar a un nombre existente: las une")
     sucursales.renombrar(con, "Red 10", "Sucursal Demo")
     importar.recalcular(con)
+    # quitar un rango mal asignado que se superpone con otros de la misma sucursal
+    sucursales.guardar(con, "10.0.0.0/8", "Sucursal Demo")
+    importar.recalcular(con)
+    _cub = [r for r in sucursales.redes(con) if r["rango"] == "10.0.0.0/8"]
+    check(_cub and all(r["por_rango"] == "Sucursal Demo" for r in _cub), "las redes cubiertas por un rango dicen cuál las cubre")
+    _rq = cli.post("/sucursales/quitar", data={"red": "10.0.0.0/8"}, follow_redirects=False)
+    check(_rq.status_code == 303 and Qs("SELECT COUNT(*) FROM sucursales_red WHERE red='10.0.0.0/8'") == 0
+          and Qs("SELECT COUNT(*) FROM sucursales_red WHERE sucursal='Sucursal Demo'") == 1, "quitar un rango: deja intactas las otras redes de la sucursal")
+    check(Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"], "quitar un rango: sus equipos vuelven a Sin asignar")
     _ps = cli.get("/sucursales")
     check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
+    check("Redes y rangos de Sucursal Demo (1)" in _ps.text and "Agregar a Sucursal Demo" in _ps.text, "editor de sucursal: lista sus redes y permite agregar")
     import re as _re3
     _kd = _re3.search(r'Sucursales declaradas.*?<div class="v">(\d+)</div>', _ps.text, _re3.S)
     check(_kd and int(_kd.group(1)) == len(sucursales.nombres(con)), f"contador de sucursales declaradas ({_kd and _kd.group(1)})")

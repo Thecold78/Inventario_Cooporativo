@@ -2,7 +2,9 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.24.2 (21/12/2026)
+## Versión actual: 0.24.4 (21/12/2026)
+- 0.24.4: el lápiz ✎ de cada sucursal abre un **editor de la sucursal**: renombrar, ver todas sus redes y rangos con **Quitar** en cada uno (avisando qué redes cubre un rango) y **agregarle una red o rango**.
+- 0.24.3: botón **Quitar** en cada red o rango asignado del Mapa de sucursales (con confirmación, que avisa qué redes cubre un rango). Las redes cubiertas por un rango más grande muestran "cubierta por <rango> → sucursal" con un link para ir a ese rango.
 - 0.24.2: **Renombrar sucursal** en el Mapa de sucursales (también con el lápiz ✎ de cada sucursal): cambia el nombre en todas sus redes de una vez, pide confirmación y, si el nombre nuevo ya existe, las une.
 - 0.24.1: indicadores arriba del Mapa de sucursales: sucursales declaradas, redes asignadas (de cuántas), equipos sin asignar y equipos sin IP.
 - 0.24.0: **Mapa de sucursales** (menú propio). La app detecta las redes /24 de las IP de los equipos (SentinelOne, Patch Manager o vCenter) y cada una se asigna a una sucursal; se pueden agregar rangos a mano (/16, /23…; gana el más específico). Sin red asignada = "Sin asignar"; sin IP = "Sin IP". Tabla **Equipos por sucursal** (equipos, parque, servidores, estaciones, % sin brechas y brechas de SentinelOne, parches, monitoreo, backup y SO sin soporte, con las mismas reglas que los hallazgos). En Equipos: columna y filtro **Sucursal**, búsqueda por sucursal y columna en el CSV. Guardado con aviso de cambios pendientes, Guardar todos y confirmación; sólo en la base local.

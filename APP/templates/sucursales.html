@@ -22,20 +22,42 @@
 <th class="c">Sin brechas<span class="info" data-tip="Equipos del parque sin brechas ni problemas, sobre el total del parque de esa sucursal.">i</span></th>
 {% for h, t in columnas %}<th class="c">{{ t }}</th>{% endfor %}</tr>
 {% for f in resumen %}{% set s = f.suc|urlencode %}<tr>
-<td><b>{{ f.suc }}</b>{% if f.suc in nombres %} <a href="#form-renombrar" class="renombrar" data-tip="Renombrar esta sucursal" onclick="const fr=document.getElementById('form-renombrar');fr.viejo.value={{ f.suc|tojson|forceescape }};fr.nuevo.focus();">✎</a>{% endif %}{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
+<td><b>{{ f.suc }}</b>{% if f.suc in nombres %} <a href="#" class="renombrar" data-tip="Editar esta sucursal: nombre, redes y rangos" onclick="return editarSuc({{ loop.index }})">✎</a>{% endif %}{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
 <td class="c"><a href="/equipos?suc={{ s }}">{{ f.equipos }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&parq=1">{{ f.parque }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&cat=Servidor">{{ f.srv }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&cat=Estaci%C3%B3n">{{ f.est }}</a></td>
 <td class="c">{% if f.pct is not none %}<span class="chip {{ 'ok' if f.pct >= 90 else ('prob' if f.pct >= 70 else 'falta') }}">{{ f.pct }}%</span>{% else %}—{% endif %}</td>
 {% for h, t in columnas %}<td class="c">{% if f.brechas[h] %}<a class="chip falta" href="/equipos?suc={{ s }}&h={{ h }}">{{ f.brechas[h] }}</a>{% else %}<span style="color:var(--tx3)">0</span>{% endif %}</td>{% endfor %}
-</tr>{% endfor %}
+</tr>
+{% if f.suc in nombres %}{% set propias = redes|selectattr('sucursal', 'equalto', f.suc)|list %}
+<tr class="editor-suc" id="ed-{{ loop.index }}" hidden><td colspan="{{ 6 + columnas|length }}">
+  <div class="ed-grid">
+    <div><div class="ms-tit">Nombre</div>
+      <form method="post" action="/sucursales/renombrar" class="filtros" style="margin:0"
+            onsubmit="return confirm('¿Cambiar el nombre de {{ f.suc }} a ' + this.nuevo.value + ' en todas sus redes?' + ({{ nombres|tojson|forceescape }}.includes(this.nuevo.value.trim()) ? '\n\nYa existe una sucursal con ese nombre: se van a unir.' : ''))">
+        <input type="hidden" name="viejo" value="{{ f.suc }}"><input name="nuevo" list="lista-suc" value="{{ f.suc }}" required style="width:220px">
+        <button class="btn sec">Renombrar</button></form></div>
+    <div><div class="ms-tit">Redes y rangos de {{ f.suc }} ({{ propias|length }})</div>
+      <table class="ed-redes">
+      {% for r in propias %}<tr><td><b>{{ r.red }}</b></td>
+        <td style="color:var(--tx3);font-size:12.5px">{% if r.manual %}rango a mano{% if r.cubre %} · cubre {{ r.cubre|join(', ') }}{% endif %}{% else %}{{ r.equipos }} equipo(s){% endif %}</td>
+        <td><form method="post" action="/sucursales/quitar" style="margin:0" onsubmit="return confirm('¿Quitar {{ r.red }} de {{ f.suc }}?{% if r.cubre %}\n\nEste rango cubre: {{ r.cubre|join(', ') }}. Esas redes vuelven a Sin asignar salvo que otro rango las cubra.{% endif %}')">
+          <input type="hidden" name="red" value="{{ r.red }}"><input type="hidden" name="volver" value="ed-{{ loop.index }}"><button class="btn sec quitar">Quitar</button></form></td></tr>
+      {% endfor %}</table>
+      <form method="post" action="/sucursales/guardar" class="filtros" style="margin:8px 0 0">
+        <input type="hidden" name="sucursal" value="{{ f.suc }}">
+        <input name="red" placeholder="Agregar red o rango, ej. 192.168.7.0/24" required style="width:280px">
+        <button class="btn sec">Agregar a {{ f.suc }}</button></form></div>
+  </div>
+</td></tr>{% endif %}
+{% endfor %}
 <tr class="tot"><td><b>Total</b></td><td class="c"><b>{{ total.equipos }}</b></td><td class="c"><b>{{ total.parque }}</b></td><td class="c"><b>{{ total.srv }}</b></td><td class="c"><b>{{ total.est }}</b></td><td></td>
 {% for h, t in columnas %}<td class="c"><b>{{ total.brechas[h] }}</b></td>{% endfor %}</tr>
 </table></div>
 
 <h2 id="redes" style="margin:24px 0 10px">Redes</h2>
-<p class="nota">Las redes /24 aparecen solas a partir de las IP de los equipos. Escribí el nombre de la sucursal (podés reusar uno existente: se autocompleta) y guardá. Una sucursal puede tener varias redes. Para un rango distinto de /24 (por ejemplo 10.20.0.0/16), agregalo abajo: si una IP cae en dos rangos, gana el más específico. Dejar el nombre vacío y guardar quita la asignación.</p>
+<p class="nota">Las redes /24 aparecen solas a partir de las IP de los equipos. Escribí el nombre de la sucursal (podés reusar uno existente: se autocompleta) y guardá. Una sucursal puede tener varias redes. Para un rango distinto de /24 (por ejemplo 10.20.0.0/16), agregalo abajo: si una IP cae en dos rangos, gana el más específico. Para deshacer una asignación usá <b>Quitar</b> en esa red o rango (o el lápiz ✎ de la sucursal, arriba, que muestra todas sus redes juntas); si una red dice "cubierta por…", el que hay que quitar es ese rango.</p>
 <datalist id="lista-suc">{% for n in nombres %}<option value="{{ n }}">{% endfor %}</datalist>
 <div class="filtros" style="margin-bottom:10px">
   <input type="search" id="red-buscar" placeholder="Buscar red o sucursal (ej. 192.168.6 o Chorroarín)" style="min-width:320px" oninput="redFiltrar()">
@@ -48,13 +70,16 @@
 <div class="tabla-wrap"><table>
 <tr><th>Red</th><th class="c">Equipos</th><th class="c">En el parque</th><th>Sucursal</th><th>Nota</th><th></th></tr>
 {% for r in redes %}<tr id="r-{{ loop.index }}" data-red="{{ r.red }}" data-suc="{{ r.sucursal or r.por_rango or '' }}" data-form="fr-{{ loop.index }}" class="{{ 'recien' if r.red in guardados }}">
-<td><b>{{ r.red }}</b>{% if r.manual %}<br><small style="color:var(--tx3)">rango agregado a mano</small>{% elif r.actualizado %}<br><small style="color:var(--ok)">✔ guardado {{ r.actualizado|fecha }}{% if r.responsable %} · {{ r.responsable }}{% endif %}</small>{% endif %}</td>
+<td id="red-{{ r.red }}"><b>{{ r.red }}</b>{% if r.manual %}<br><small style="color:var(--tx3)">rango agregado a mano{% if r.cubre %} · cubre {{ r.cubre|length }} red(es) detectada(s){% endif %}</small>{% elif r.actualizado %}<br><small style="color:var(--ok)">✔ guardado {{ r.actualizado|fecha }}{% if r.responsable %} · {{ r.responsable }}{% endif %}</small>{% endif %}
+{% if r.rango %}<br><small style="color:var(--tx3)">cubierta por <a href="#red-{{ r.rango }}" onclick="document.getElementById('red-buscar').value='{{ r.rango }}';redFiltrar();">{{ r.rango }}</a> → {{ r.por_rango }}</small>{% endif %}</td>
 <td class="c">{% if r.equipos %}<a href="/equipos?q={{ r.red[:-4]|urlencode }}">{{ r.equipos }}</a>{% else %}0{% endif %}</td>
 <td class="c">{{ r.parque }}</td>
 <td><form method="post" action="/sucursales/guardar" id="fr-{{ loop.index }}" class="filtros" style="margin:0"><input type="hidden" name="red" value="{{ r.red }}">
   <input name="sucursal" list="lista-suc" value="{{ r.sucursal or '' }}" placeholder="{{ ('por rango: ' ~ r.por_rango) if r.por_rango else 'Sin asignar' }}" style="width:220px"></form></td>
 <td><input name="nota" form="fr-{{ loop.index }}" value="{{ r.nota or '' }}" placeholder="Opcional" style="width:200px"></td>
-<td><button class="btn sec btn-guardar" form="fr-{{ loop.index }}">Guardar</button></td>
+<td style="white-space:nowrap"><button class="btn sec btn-guardar" form="fr-{{ loop.index }}">Guardar</button>
+{% if r.sucursal %}<form method="post" action="/sucursales/quitar" style="display:inline" onsubmit="return confirm('¿Quitar {{ r.red }} de {{ r.sucursal }}?{% if r.cubre %}\n\nEste rango cubre {{ r.cubre|length }} red(es): {{ r.cubre|join(', ') }}. Esas redes vuelven a Sin asignar (salvo que otro rango las cubra).{% else %}\n\nSus equipos vuelven a Sin asignar (salvo que otro rango los cubra).{% endif %}')">
+  <input type="hidden" name="red" value="{{ r.red }}"><button class="btn sec quitar" data-tip="Quitar esta red o rango de la sucursal">Quitar</button></form>{% endif %}</td>
 </tr>{% else %}<tr><td colspan="6" class="vacio">Todavía no hay equipos con IP: importá las bajadas.</td></tr>{% endfor %}
 </table></div>
 <form method="post" action="/sucursales/guardar" class="filtros" style="margin-top:12px">
@@ -64,15 +89,7 @@
   <input name="nota" placeholder="Nota (opcional)" style="width:200px">
   <button class="btn">Agregar</button>
 </form>
-{% if nombres %}<form method="post" action="/sucursales/renombrar" class="filtros" style="margin-top:8px" id="form-renombrar"
-  onsubmit="return confirm('¿Cambiar el nombre de ' + this.viejo.value + ' a ' + this.nuevo.value + ' en todas sus redes?' + ({{ nombres|tojson }}.includes(this.nuevo.value.trim()) ? '\n\nYa existe una sucursal con ese nombre: se van a unir.' : ''))">
-  <b style="font-size:13px">Renombrar sucursal:</b>
-  <select name="viejo" required>{% for n in nombres %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select>
-  <span style="color:var(--tx3)">→</span>
-  <input name="nuevo" list="lista-suc" placeholder="Nombre correcto" required style="width:220px">
-  <button class="btn sec">Renombrar</button>
-  <span class="nota" style="margin:0">Cambia el nombre en todas sus redes. Si escribís el nombre de otra sucursal existente, se unen.</span>
-</form>{% endif %}
+
 <div class="barra-pend" id="barra-pend" hidden><span>Tenés <b id="n-pend">0</b> cambio(s) sin guardar.</span>
   <button class="btn sec" type="button" onclick="location.reload()">Descartar</button>
   <button class="btn" type="button" id="btn-todos" onclick="guardarTodos()">Guardar todos</button></div>
@@ -89,6 +106,12 @@ async function guardarTodos(){ const b = document.getElementById('btn-todos'); b
     datos.set('recalcular', i === filas.length - 1 ? '1' : '0'); await fetch('/sucursales/guardar', {method: 'POST', body: datos, redirect: 'manual'}); redes.push(filas[i].dataset.red); }
   pendientes.clear(); location.href = '/sucursales?' + redes.map(n => 'ok=' + encodeURIComponent(n)).join('&') + '#redes'; }
 window.addEventListener('beforeunload', e => { if (pendientes.size) { e.preventDefault(); e.returnValue = ''; } });
+function editarSuc(i){ const e = document.getElementById('ed-' + i); const abrir = e.hidden;
+  document.querySelectorAll('tr.editor-suc').forEach(x => x.hidden = true); e.hidden = !abrir;
+  if (abrir) { const n = e.querySelector('input[name=nuevo]'); n.focus(); n.select(); }
+  try { sessionStorage.setItem('ed-suc', abrir ? i : ''); } catch (err) {}
+  return false; }
+try { const ab = sessionStorage.getItem('ed-suc'); if (ab && document.getElementById('ed-' + ab) && location.search.includes('ok=')) document.getElementById('ed-' + ab).hidden = false; } catch (err) {}
 let redE = '';
 function redFiltrar(){ const q = document.getElementById('red-buscar').value.toLowerCase();
   document.querySelectorAll('tr[data-red]').forEach(tr => { const txt = (tr.dataset.red + ' ' + tr.dataset.suc).toLowerCase();

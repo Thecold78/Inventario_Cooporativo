@@ -422,6 +422,21 @@ async def guardar_sucursal(request: Request):
     return RedirectResponse("/sucursales?ok=" + quote(red) + "#redes", status_code=303)
 
 
+@app.post("/sucursales/quitar")
+async def quitar_red_sucursal(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        try:
+            red = suc.quitar(con, f.get("red", ""))
+        except ValueError:
+            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")), status_code=303)
+        imp.recalcular(con)
+    finally:
+        con.close()
+    return RedirectResponse("/sucursales?ok=" + quote(f"{red} quitada") + "#redes", status_code=303)
+
+
 @app.post("/sucursales/renombrar")
 async def renombrar_sucursal(request: Request):
     f = await leer_form(request)
