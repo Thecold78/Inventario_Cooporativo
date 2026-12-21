@@ -62,7 +62,9 @@
 {% for h, t in columnas %}<td class="c"><b>{{ total.brechas[h] }}</b></td>{% endfor %}</tr>
 </table></div>
 
-<h2 id="redes" style="margin:24px 0 10px">Redes</h2>
+{% set n_sin = redes|selectattr('sucursal', 'none')|rejectattr('por_rango')|list|length %}
+<details class="desglose" id="redes" style="margin-top:24px"{% if guardados or error %} open{% endif %}>
+<summary data-tip="Mostrar u ocultar la lista de redes"><h2 style="margin:0 0 10px">Redes</h2> <span style="color:var(--tx3);font-size:13px">{{ redes|length }} redes · {{ n_sin }} sin asignar</span></summary>
 <p class="nota">Las redes /24 aparecen solas a partir de las IP de los equipos. Escribí el nombre de la sucursal (podés reusar uno existente: se autocompleta) y guardá. Una sucursal puede tener varias redes. Para un rango distinto de /24 (por ejemplo 10.20.0.0/16), agregalo abajo: si una IP cae en dos rangos, gana el más específico. Para deshacer una asignación usá <b>Quitar</b> en esa red o rango (o el lápiz ✎ de la sucursal, arriba, que muestra todas sus redes juntas); si una red dice "cubierta por…", el que hay que quitar es ese rango.</p>
 <datalist id="lista-suc">{% for n in nombres %}<option value="{{ n }}">{% endfor %}</datalist>
 <div class="filtros" style="margin-bottom:10px">
@@ -96,11 +98,22 @@
   <input name="nota" placeholder="Descripción (opcional)" style="width:220px">
   <button class="btn">Agregar</button>
 </form>
+</details>
 
 <div class="barra-pend" id="barra-pend" hidden><span>Tenés <b id="n-pend">0</b> cambio(s) sin guardar.</span>
   <button class="btn sec" type="button" onclick="location.reload()">Descartar</button>
   <button class="btn" type="button" id="btn-todos" onclick="guardarTodos()">Guardar todos</button></div>
 <script>
+(function(){
+  const sec = document.getElementById('redes');
+  function abrirSiHash(){ if (location.hash === '#redes' || location.hash.startsWith('#red-')) { sec.open = true; const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el) el.scrollIntoView({block: 'center'}); } }
+  if (!sec.open) { try { if (localStorage.getItem('redes-abiertas') === '1') sec.open = true; } catch (e) {} }
+  abrirSiHash();
+  window.addEventListener('hashchange', abrirSiHash);
+  document.addEventListener('click', ev => { const a = ev.target.closest('a[href^="#red"]'); if (a) sec.open = true; });
+  sec.addEventListener('toggle', () => { try { localStorage.setItem('redes-abiertas', sec.open ? '1' : '0'); } catch (e) {} });
+})();
+
 const pendientes = new Set();
 function marcar(tr){ pendientes.add(tr); tr.classList.add('cambiado'); const b = tr.querySelector('.btn-guardar'); b.textContent = 'Guardar cambio'; b.classList.remove('sec');
   document.getElementById('n-pend').textContent = pendientes.size; document.getElementById('barra-pend').hidden = false; }

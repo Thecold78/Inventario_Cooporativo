@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.24.11 (21/12/2026)
+## Versión actual: 0.24.12 (21/12/2026)
+- 0.24.12: en el Mapa de sucursales la sección **Redes** se puede contraer y desplegar (▸/▾), con el total de redes y cuántas faltan asignar en el título. Recuerda si la dejaste abierta o cerrada, y se abre sola al guardar, ante un error o al ir a una red desde un link.
 - 0.24.11: al iniciar una versión que lee los archivos de otra forma, la app **vuelve a importar raw sola** (antes solo recalculaba con lo ya leído, y las fechas de AD con "p. m." seguían "sin dato" hasta que cambiara el archivo). Un equipo en AD sin fecha de último inicio se muestra con "!" ("Sin fecha de inicio"), no con "–".
 - 0.24.10: el registro de importación informa cuántos equipos de AD traen fecha de último inicio, cuántos la tienen vacía, si falta la columna LastLogonDate (con las columnas que sí trae) y un ejemplo si hay fechas con formato desconocido. Antes una fecha que no se podía leer quedaba como "sin dato" sin avisar.
 - 0.24.9: las fechas de AD con formato de Windows en español ("3:42:07 p. m.") y con AM/PM o guiones ahora se leen (antes quedaban "sin dato"). Un equipo en AD sin fecha de inicio ya no se marca "Inactivo" (queda neutro, "Sin fecha de inicio").
