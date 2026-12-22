@@ -71,7 +71,8 @@ function Write-CsvRaw {
     if (-not (Test-Path $CarpetaRaw)) { New-Item -ItemType Directory -Path $CarpetaRaw | Out-Null }
     $destino = Join-Path $CarpetaRaw $Nombre
     $tmp = "$destino.tmp"
-    $csv = $Filas | ConvertTo-Csv -NoTypeInformation
+    # PowerShell 5.1 necesita -NoTypeInformation; en 7 ya es el comportamiento normal (y el parámetro da advertencia)
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $csv = $Filas | ConvertTo-Csv -NoTypeInformation } else { $csv = $Filas | ConvertTo-Csv }
     [System.IO.File]::WriteAllLines($tmp, [string[]] $csv, (New-Object System.Text.UTF8Encoding($true)))
     Move-Item -Path $tmp -Destination $destino -Force
     return $destino

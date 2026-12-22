@@ -18,12 +18,15 @@ os.environ["INVENTARIO_CONFIG"] = str(T / "config.json")
 sys.path.insert(0, str(RAIZ / "APP"))
 import importar  # noqa: E402
 
-ps = os.environ.get("PWSH") or shutil.which("pwsh") or shutil.which("powershell")
+# En Windows se prueba con el PowerShell 5.1 que trae el sistema (el que usa la tarea programada del servidor)
+ps = os.environ.get("PWSH") or shutil.which("powershell") or shutil.which("pwsh")
 if not ps:
     print("SIN PowerShell: se omiten las pruebas de recolectores")
     sys.exit(0)
 r = subprocess.run([ps, "-NoProfile", "-File", str(RAIZ / "tests" / "test_recolectores.ps1"), str(T / "raw")], capture_output=True, text=True)
 print(r.stdout.strip())
+_ver = subprocess.run([ps, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"], capture_output=True, text=True).stdout.strip()
+print(f"   (PowerShell {_ver})")
 if r.returncode != 0:
     print(r.stderr)
     sys.exit(1)
