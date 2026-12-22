@@ -4,7 +4,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-VERSION = "0.26.0"
+VERSION = "0.27.0"
 
 BASE = Path(__file__).resolve().parent.parent          # D:\Inventario_cooporativo
 RAW = Path(os.environ.get("INVENTARIO_RAW", BASE / "raw"))
@@ -149,8 +149,12 @@ def cargar_config() -> dict:
 
 def conectar() -> sqlite3.Connection:
     DB_DIR.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=30)   # varios usuarios: espera hasta 30 s si otro está escribiendo
     con.row_factory = sqlite3.Row
+    try:
+        con.execute("PRAGMA journal_mode=WAL")    # lecturas simultáneas mientras se importa
+    except sqlite3.OperationalError:
+        pass
     con.executescript(ESQUEMA)
     import acciones   # tablas de acciones pendientes (import local: acciones usa db)
     import backup

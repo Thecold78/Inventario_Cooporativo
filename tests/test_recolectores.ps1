@@ -8,7 +8,7 @@ $ok = 0
 function Check($cond, $msg) { if (-not $cond) { throw "FALLA: $msg" }; $script:ok++ }
 
 # 1) todos los scripts parsean sin errores de sintaxis
-foreach ($f in Get-ChildItem $R -Filter *.ps1) {
+foreach ($f in @(Get-ChildItem $R -Filter *.ps1) + @(Get-ChildItem (Join-Path (Split-Path $R -Parent) "servidor") -Filter *.ps1)) {
     $errs = $null
     [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref] $null, [ref] $errs) | Out-Null
     Check ($errs.Count -eq 0) "sintaxis de $($f.Name): $($errs | ForEach-Object Message)"

@@ -20,7 +20,7 @@
 <td class="c">{% if s.total %}<a href="/equipos?q=&h=&sog={{ s.grupo|urlencode }}">{{ s.total }}</a>{% else %}0{% endif %}<br><small style="color:var(--tx3)">{{ s.srv }} srv · {{ s.est }} est</small></td>
 <td class="c">{{ s.parque }}</td>
 <td><span class="chip {{ {'Con soporte':'ok','Por vencer':'prob','Sin soporte':'falta','Sin definir':'na'}[s.estado] }}">{{ s.estado }}</span></td>
-<td><form method="post" action="/soporte/guardar" id="f-{{ loop.index }}" class="filtros" style="margin:0;flex-wrap:nowrap">
+<td><span class="solo-lectura">{% if s.fin == 'indefinido' %}Indefinido{% elif s.fin %}{{ s.fin[8:10] }}/{{ s.fin[5:7] }}/{{ s.fin[:4] }}{% else %}—{% endif %}</span><form method="post" action="/soporte/guardar" id="f-{{ loop.index }}" class="filtros" style="margin:0;flex-wrap:nowrap">
   <input type="hidden" name="grupo" value="{{ s.grupo }}">
   <select name="modo" onchange="this.form.fin.style.display = this.value=='fecha' ? '' : 'none'">
     <option value="fecha" {{ 'selected' if s.fin and s.fin != 'indefinido' }}>Fecha</option>

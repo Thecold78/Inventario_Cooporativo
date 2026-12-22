@@ -40,7 +40,7 @@
 <td><input name="consola" form="lic-{{ f.id }}" value="{{ f.consola if f.consola is not none else '' }}" inputmode="numeric" class="campo" style="width:90px"></td>
 <td style="white-space:nowrap"><form id="lic-{{ f.id }}" method="post" action="/licencias/{{ f.id }}/guardar" style="display:inline"><button class="btn sec">Guardar</button></form>
 <form method="post" action="/licencias/{{ f.id }}/borrar" style="display:inline" onsubmit="return confirm('¿Borrar la línea {{ f.producto or f.herr }}?')"><button class="btn sec">Borrar</button></form></td></tr>{% endfor %}
-<tr>
+<tr class="solo-gestion">
 <td><select name="herramienta" form="lic-nueva" class="campo">{% for h in herramientas %}<option>{{ h }}</option>{% endfor %}</select></td>
 <td><input name="producto" form="lic-nueva" placeholder="Control Protection Platform (Per Workstation)" class="campo" style="width:290px"></td>
 <td><select name="alcance" form="lic-nueva" class="campo">{% for a in alcances %}<option>{{ a }}</option>{% endfor %}</select></td>

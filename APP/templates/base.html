@@ -6,7 +6,7 @@
 <title>{% block titulo %}{% endblock %} · Inventario Cooporativo</title>
 <link rel="stylesheet" href="/static/estilo.css">
 </head>
-<body>
+<body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}">
 <aside class="lado">
   <div class="marca"><div class="logo">IC</div><div><b>Inventario<br>Cooporativo</b><small>Cobertura de equipos</small></div></div>
   <nav>
@@ -23,8 +23,13 @@
     <a href="/cruce" class="{{ 'act' if pagina=='cruce' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Cruce</a>
     <a href="/importar" class="{{ 'act' if pagina=='importar' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Importar</a>
   </nav>
+  {% if modo_servidor %}
+  <div class="usuario-act" data-tip="{{ 'Perfil Gestión: ve, exporta, registra y modifica' if perfil == 'gestion' else 'Perfil Consulta: ve y exporta. Para registrar o modificar hace falta el perfil de Gestión' }}"><span class="ic-u">{{ (usuario or '?').split('\\')[-1][:1]|upper }}</span><div><b>{{ (usuario or '').split('\\')[-1] }}</b><small>{{ 'Gestión' if perfil == 'gestion' else 'Consulta' }}</small></div></div>
+  <div class="pie"><a href="/novedades" data-tip="Ver qué cambió en cada versión">Versión {{ VERSION }} · novedades</a><br>Herramienta interna de Sistemas · información confidencial.</div>
+  {% else %}
   <button class="cerrar" type="button" onclick="cerrarApp()" data-tip="Detiene la aplicación y cierra todas sus pestañas">⏻ Cerrar aplicación</button>
   <div class="pie"><a href="/novedades" data-tip="Ver qué cambió en cada versión">Versión {{ VERSION }} · novedades</a> · local 127.0.0.1<br>Los datos no salen de este equipo.</div>
+  {% endif %}
 </aside>
 <main>
   {% if pendientes and pagina != 'importar' %}
@@ -52,6 +57,19 @@ async function cerrarApp() {
   mostrarCerrado();
 }
 if (canal) canal.onmessage = (e) => { if (e.data === 'cerrar') mostrarCerrado(); };
+{% if modo_servidor %}
+// Servidor: el responsable es siempre el usuario que entró; en Consulta no se puede modificar nada.
+document.querySelectorAll('input[name="responsable"]').forEach(i => { i.value = {{ usuario|tojson }}; i.readOnly = true; i.title = 'Se completa con tu usuario'; });
+if (document.body.classList.contains('solo-consulta')) {
+  document.querySelectorAll('input, select, textarea, button').forEach(el => {
+    const f = el.form || (el.getAttribute('form') && document.getElementById(el.getAttribute('form')));
+    if (f && (f.getAttribute('method') || '').toLowerCase() === 'post') {
+      el.disabled = true;
+      if (el.tagName === 'BUTTON' || el.type === 'submit') el.style.display = 'none';   // sin botones de guardar
+    }
+  });
+}
+{% else %}
 // Si la aplicación se detuvo por otro medio (se cerró la ventana negra), avisar en la pestaña.
 let fallos = 0;
 setInterval(async () => {
@@ -59,6 +77,7 @@ setInterval(async () => {
   try { const r = await fetch('/ping', {cache: 'no-store'}); fallos = r.ok ? 0 : fallos + 1; } catch (e) { fallos++; }
   if (fallos >= 2) mostrarCerrado();
 }, 15000);
+{% endif %}
 </script>
 </body>
 </html>

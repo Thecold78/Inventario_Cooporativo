@@ -844,6 +844,55 @@ try:
     _r2 = bajas.listar(_c2, clave=_bk2)
     check(len(_r2) == 1 and _r2[0]["origen"] == "anterior" and _r2[0]["declarada"] == "2025-01-01 09:00", "bajas: las declaradas antes del registro se registran solas")
     _c2.close()
+    # ---- Modo servidor: identidad por cabecera de IIS, perfiles Consulta / Gestión ----
+    import identidad
+    _grupos = {("vital\\gestor", "gg-inventario-gestion"): True}
+    identidad.RESOLVER = lambda u, g: _grupos.get((u.lower(), g.lower()), False)
+    identidad.limpiar_cache()
+    os.environ["INVENTARIO_SERVIDOR"] = "1"
+    try:
+        H = lambda u: {"X-Inventario-Usuario": u}
+        check(cli.get("/").status_code == 401, "servidor: sin usuario de IIS no se entra")
+        _r = cli.get("/", headers=H("vital\\consulta1"))
+        check(_r.status_code == 200 and "consulta1" in _r.text and "Consulta" in _r.text and '<body class="solo-consulta' in _r.text
+              and "Cerrar aplicación" not in _r.text, "servidor: Consulta entra, ve su usuario y no tiene botón cerrar")
+        for _pg in ("/", "/equipos", "/hallazgos", "/parque", "/backup", "/sucursales", "/soporte", "/acciones", "/bajas",
+                    "/excepciones", "/cruce", "/importar", "/novedades", "/equipos.csv", "/bajas.csv", "/acciones.csv", "/backup.csv"):
+            check(cli.get(_pg, headers=H("VITAL\\consulta1")).status_code == 200, f"servidor: Consulta puede ver {_pg}")
+        _antes = con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0]
+        _k = con.execute("SELECT clave FROM equipos LIMIT 1").fetchone()[0]
+        _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "x"}, headers=H("VITAL\\consulta1"), follow_redirects=False)
+        check(_r.status_code == 403 and con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0] == _antes, "servidor: Consulta no puede registrar")
+        check(cli.post("/importar", headers=H("VITAL\\consulta1")).status_code == 403, "servidor: Consulta no puede importar")
+        check(cli.post("/apagar", headers=H("VITAL\\gestor")).status_code == 403, "servidor: nadie puede apagar la app desde el navegador")
+        _r = cli.get("/acciones", headers=H("VITAL\\gestor"))
+        check("Gestión" in _r.text and '<body class="solo-consulta' not in _r.text, "servidor: Gestión por grupo de AD")
+        _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "prueba servidor", "responsable": "otro nombre",
+                                                   "volver": "/acciones"}, headers=H("vital\\gestor"), follow_redirects=False)
+        _ult = con.execute("SELECT responsable FROM acciones ORDER BY id DESC LIMIT 1").fetchone()[0]
+        check(_r.status_code == 303 and _ult == "VITAL\\gestor", f"servidor: el responsable es el usuario que entró ({_ult})")
+        # AD no responde: entra como Consulta (nunca más permiso por error)
+        identidad.RESOLVER = lambda u, g: (_ for _ in ()).throw(RuntimeError("sin AD"))
+        identidad.limpiar_cache()
+        check('<body class="solo-consulta' in cli.get("/", headers=H("VITAL\\gestor")).text, "servidor: si AD no responde, entra como Consulta")
+        # grupo de consulta configurado: quien no está, no entra
+        _cfg0 = json.loads(pathlib.Path(os.environ["INVENTARIO_CONFIG"]).read_text(encoding="utf-8")) if pathlib.Path(os.environ["INVENTARIO_CONFIG"]).exists() else {}
+        _cfg1 = dict(_cfg0); _cfg1["servidor"] = {"grupo_consulta": "GG-Inventario-Consulta", "usuarios_gestion": ["jefe"]}
+        pathlib.Path(os.environ["INVENTARIO_CONFIG"]).write_text(json.dumps(_cfg1), encoding="utf-8")
+        identidad.RESOLVER = lambda u, g: u.lower() == "vital\\lector" and g.lower() == "gg-inventario-consulta"
+        identidad.limpiar_cache()
+        check(cli.get("/", headers=H("VITAL\\intruso")).status_code == 403, "servidor: fuera de los grupos no entra")
+        check(cli.get("/", headers=H("VITAL\\lector")).status_code == 200, "servidor: miembro del grupo de consulta entra")
+        check('<body class="solo-consulta' not in cli.get("/", headers=H("VITAL\\jefe")).text, "servidor: usuarios_gestion por nombre")
+        if _cfg0:
+            pathlib.Path(os.environ["INVENTARIO_CONFIG"]).write_text(json.dumps(_cfg0), encoding="utf-8")
+        else:
+            pathlib.Path(os.environ["INVENTARIO_CONFIG"]).unlink()
+    finally:
+        os.environ.pop("INVENTARIO_SERVIDOR", None)
+        identidad.RESOLVER = None
+        identidad.limpiar_cache()
+    check("Cerrar aplicación" in cli.get("/").text, "modo local sin cambios: sin usuario y con botón cerrar")
 except ImportError:
     pass
 con.close()

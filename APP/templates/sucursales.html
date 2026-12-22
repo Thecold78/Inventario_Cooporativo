@@ -23,7 +23,7 @@
 <th class="c">Sin brechas<span class="info" data-tip="Equipos del parque sin brechas ni problemas, sobre el total del parque de esa sucursal.">i</span></th>
 {% for h, t in columnas %}<th class="c">{{ t }}</th>{% endfor %}</tr>
 {% for f in resumen %}{% set s = f.suc|urlencode %}<tr>
-<td><b>{{ f.suc }}</b>{% if f.suc in nombres %} <a href="#" class="renombrar" data-tip="Editar esta sucursal: nombre, redes y rangos" onclick="return editarSuc({{ loop.index }})">✎</a>{% endif %}{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
+<td><b>{{ f.suc }}</b>{% if f.suc in nombres %} <a href="#" class="renombrar solo-gestion" data-tip="Editar esta sucursal: nombre, redes y rangos" onclick="return editarSuc({{ loop.index }})">✎</a>{% endif %}{% if f.suc == 'Sin asignar' %} <span class="info" data-tip="Tienen IP pero su red no está asignada a ninguna sucursal: asignala abajo.">i</span>{% elif f.suc == 'Sin IP' %} <span class="info" data-tip="Ninguna bajada informa su IP (por ejemplo, sólo están en AD).">i</span>{% endif %}</td>
 <td class="c"><a href="/equipos?suc={{ s }}">{{ f.equipos }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&parq=1">{{ f.parque }}</a></td>
 <td class="c"><a href="/equipos?suc={{ s }}&cat=Servidor">{{ f.srv }}</a></td>
@@ -82,7 +82,7 @@
 {% if r.rango %}<br><small style="color:var(--tx3)">cubierta por <a href="#red-{{ r.rango }}" onclick="document.getElementById('red-buscar').value='{{ r.rango }}';redFiltrar();">{{ r.rango }}</a> → {{ r.por_rango }}</small>{% endif %}</td>
 <td class="c">{% if r.equipos %}<a href="/equipos?q={{ r.red[:-4]|urlencode }}">{{ r.equipos }}</a>{% else %}0{% endif %}</td>
 <td class="c">{{ r.parque }}</td>
-<td><form method="post" action="/sucursales/guardar" id="fr-{{ loop.index }}" class="filtros" style="margin:0"><input type="hidden" name="red" value="{{ r.red }}">
+<td><span class="solo-lectura">{{ r.sucursal or (('por rango: ' ~ r.por_rango) if r.por_rango else 'Sin asignar') }}</span><form method="post" action="/sucursales/guardar" id="fr-{{ loop.index }}" class="filtros" style="margin:0"><input type="hidden" name="red" value="{{ r.red }}">
   <input name="sucursal" list="lista-suc" value="{{ r.sucursal or '' }}" placeholder="{{ ('por rango: ' ~ r.por_rango) if r.por_rango else 'Sin asignar' }}" style="width:220px"></form></td>
 <td><input name="nota" form="fr-{{ loop.index }}" value="{{ r.nota or '' }}" placeholder="Descripción (opcional)" style="width:220px"></td>
 <td style="white-space:nowrap"><button class="btn sec btn-guardar" form="fr-{{ loop.index }}">Guardar</button>

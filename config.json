@@ -3,23 +3,48 @@
   "dias_sin_contacto": 30,
   "dias_ad_inactivo": 90,
   "controles_esperados": {
-    "Servidor": ["EDR", "Parches", "Alerta", "Backup"],
-    "Estación": ["EDR", "Parches"],
+    "Servidor": [
+      "EDR",
+      "Parches",
+      "Alerta",
+      "Backup"
+    ],
+    "Estación": [
+      "EDR",
+      "Parches"
+    ],
     "Sin clasificar": []
   },
   "backup_solo_virtuales": true,
   "controles_vm_apagada": [],
-  "dominios_propios": ["VITAL"],
+  "dominios_propios": [
+    "VITAL"
+  ],
   "dias_parque_activo": 90,
   "dias_historial": 90,
-  "ou_sistema": {"linux": "Linux"},
-  "ou_sin_uso": ["sin asignar"],
+  "ou_sistema": {
+    "linux": "Linux"
+  },
+  "ou_sin_uso": [
+    "sin asignar"
+  ],
   "dias_uso_reciente": 7,
   "backup_rpo_horas": 24,
   "backup_rpo_critico_horas": 48,
   "backup_fallas_seguidas": 3,
-  "backup_proxies": ["^MGCHBACKUP(0?[1-8])?$"],
+  "backup_proxies": [
+    "^MGCHBACKUP(0?[1-8])?$"
+  ],
   "dias_historial_backup": 120,
   "dias_soporte_por_vencer": 180,
-  "excluir_plantillas_vcenter": true
+  "excluir_plantillas_vcenter": true,
+  "servidor": {
+    "activo": false,
+    "cabecera": "X-Inventario-Usuario",
+    "grupo_gestion": "GG-Inventario-Gestion",
+    "grupo_consulta": "",
+    "usuarios_gestion": [],
+    "minutos_cache": 10,
+    "_ayuda": "Sólo para la VM. activo=true (o la variable INVENTARIO_SERVIDOR=1 que pone servidor\\iniciar_servidor.cmd): usuarios por IIS. Gestión = grupo_gestion o usuarios_gestion; Consulta = el resto que IIS deja pasar (o grupo_consulta si se completa)."
+  }
 }

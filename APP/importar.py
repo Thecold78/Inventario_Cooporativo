@@ -913,6 +913,18 @@ def recalcular_si_hace_falta(con, cfg=None):
 # --------------------------------------------------------------------------
 # Proceso principal
 # --------------------------------------------------------------------------
+def _copia_segura(origen, destino):
+    """Copia consistente de la base aunque otros la estén usando (API de backup de SQLite, incluye el WAL)."""
+    import sqlite3
+    o = sqlite3.connect(origen, timeout=30)
+    d = sqlite3.connect(destino)
+    try:
+        o.backup(d)
+    finally:
+        d.close()
+        o.close()
+
+
 def aviso_fechas_ad(filas, regs):
     """Líneas para el registro: cuántos equipos de AD traen fecha de último inicio y, si faltan, por qué."""
     if not filas:
@@ -988,7 +1000,7 @@ def importar(solo_diagnostico=False):
         return log
 
     if db.DB_PATH.exists():
-        shutil.copy2(db.DB_PATH, db.BAK_PATH)
+        _copia_segura(db.DB_PATH, db.BAK_PATH)
     con = db.conectar()
     try:
         for fuente, (p, filas) in elegidos.items():

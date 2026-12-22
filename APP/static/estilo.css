@@ -293,3 +293,15 @@ table.mini{margin-top:6px;border:1px solid var(--borde);border-radius:8px;width:
 table.mini th,table.mini td{padding:4px 10px;font-size:12px;text-transform:none;letter-spacing:0;vertical-align:top}
 table.mini th{color:var(--tx3);font-weight:500;white-space:nowrap;background:transparent}
 .tabla-bajas td{vertical-align:top}
+
+/* Modo servidor: usuario conectado y perfil de consulta */
+.usuario-act{display:flex;gap:10px;align-items:center;margin:12px 12px 4px;padding:8px 10px;border:1px solid var(--borde);border-radius:10px}
+.usuario-act .ic-u{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--acento);color:#fff;font-weight:700;font-size:13px;flex:none}
+.usuario-act b{display:block;font-size:12.5px;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.usuario-act small{color:var(--tx3);font-size:11px}
+body.solo-consulta form[method="post"], body.solo-consulta .solo-gestion, body.solo-consulta #barra-masivo,
+body.solo-consulta td.c:has(> input.sel), body.solo-consulta th.c:has(input), body.solo-consulta .barra-pend { display:none !important }
+/* En el servidor el responsable se completa solo con el usuario: no se muestra el campo */
+body.servidor input[name="responsable"]{display:none !important}
+.solo-lectura{display:none}
+body.solo-consulta .solo-lectura{display:inline}

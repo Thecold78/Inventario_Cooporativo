@@ -12,3 +12,4 @@ __pycache__/
 recolectores/recolectores.json
 recolectores/secretos/
 recolectores/registro/
+servidor/app.log

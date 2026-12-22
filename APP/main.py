@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, urlencode
 from typing import List
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -23,6 +23,7 @@ import bajas as baj
 import soporte as sop
 import sucursales as suc
 import excepciones as exc
+import identidad
 import importar as imp
 import views
 
@@ -46,9 +47,46 @@ except Exception:
 
 def render(request, nombre, contexto):
     contexto["request"] = request
+    contexto.setdefault("modo_servidor", getattr(request.state, "servidor", False))
+    contexto.setdefault("usuario", getattr(request.state, "usuario", None))
+    contexto.setdefault("perfil", getattr(request.state, "perfil", "gestion"))
     if _NUEVO:
         return tpl.TemplateResponse(request, nombre, contexto)
     return tpl.TemplateResponse(nombre, contexto)
+
+
+_PAGINA_ACCESO = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Inventario Cooporativo</title>
+<link rel="stylesheet" href="/static/estilo.css"></head><body style="display:grid;place-items:center;min-height:100vh">
+<div class="tarjeta" style="max-width:520px"><h2>{titulo}</h2><p>{texto}</p></div></body></html>"""
+
+
+@app.middleware("http")
+async def control_de_acceso(request: Request, call_next):
+    """Modo servidor: identifica al usuario (cabecera que pone IIS) y aplica su perfil a TODAS las rutas.
+    Modo local (PC): sin cambios, quien abre la app puede todo."""
+    request.state.servidor = identidad.activo()
+    request.state.usuario = None
+    request.state.perfil = "gestion"
+    if not request.state.servidor:
+        return await call_next(request)
+    if request.url.path.startswith("/static/"):
+        return await call_next(request)
+    cfg = identidad.config()
+    usuario = identidad.normalizar(request.headers.get(cfg["cabecera"]))
+    if not usuario:
+        return HTMLResponse(_PAGINA_ACCESO.format(titulo="Acceso sólo por la dirección oficial",
+                            texto="Entrá a Inventario Cooporativo por su dirección https (con tu usuario de Windows)."), status_code=401)
+    pf = identidad.perfil(usuario)
+    if pf is None:
+        return HTMLResponse(_PAGINA_ACCESO.format(titulo="Sin acceso",
+                            texto=f"El usuario {usuario} no está habilitado. Pedí el acceso al equipo de Sistemas."), status_code=403)
+    request.state.usuario, request.state.perfil = usuario, pf
+    if request.url.path == "/apagar":
+        return PlainTextResponse("En el servidor la aplicación no se puede cerrar desde el navegador.", status_code=403)
+    if request.method not in ("GET", "HEAD") and pf != "gestion":
+        return HTMLResponse(_PAGINA_ACCESO.format(titulo="Perfil de consulta",
+                            texto="Tu perfil permite ver y exportar. Para registrar o modificar datos hace falta el perfil de Gestión."), status_code=403)
+    return await call_next(request)
 
 
 @app.on_event("startup")
@@ -174,7 +212,15 @@ def hallazgos(request: Request):
 async def leer_form(request):
     """Lee un formulario sin depender de python-multipart."""
     cuerpo = (await request.body()).decode("utf-8", errors="replace")
-    return {k: v[0] for k, v in parse_qs(cuerpo, keep_blank_values=True).items()}
+    return _con_usuario(request, {k: v[0] for k, v in parse_qs(cuerpo, keep_blank_values=True).items()})
+
+
+def _con_usuario(request, f):
+    """En el servidor, el responsable es siempre el usuario que entró (no se puede escribir otro nombre)."""
+    u = getattr(request.state, "usuario", None)
+    if u:
+        f["responsable"] = u
+    return f
 
 
 @app.post("/equipo/{clave}/excepcion")
@@ -211,7 +257,7 @@ def _volver(f, defecto="/acciones"):
 async def registrar_accion(request: Request):
     cuerpo = (await request.body()).decode("utf-8", errors="replace")
     datos = parse_qs(cuerpo, keep_blank_values=True)
-    f = {k: v[0] for k, v in datos.items()}
+    f = _con_usuario(request, {k: v[0] for k, v in datos.items()})
     con = db.conectar()
     try:
         tipo = f.get("tipo", "")
@@ -551,7 +597,17 @@ def importar_ver(request: Request):
         con.close()
 
 
+_IMPORTANDO = threading.Lock()
+
+
 @app.post("/importar")
 def importar_ahora():
-    ULTIMO_LOG["lineas"] = imp.importar()
+    if not _IMPORTANDO.acquire(blocking=False):   # dos personas a la vez: la segunda espera el resultado de la primera
+        with _IMPORTANDO:
+            pass
+        return RedirectResponse("/importar", status_code=303)
+    try:
+        ULTIMO_LOG["lineas"] = imp.importar()
+    finally:
+        _IMPORTANDO.release()
     return RedirectResponse("/importar", status_code=303)
