@@ -14,6 +14,44 @@ Principios (decisión 22/12/2026):
 
 ---
 
+## Servidor: qué hace falta (para el pedido a infraestructura)
+
+**No necesita IIS.** La app trae su propio servidor web (Uvicorn, Python) y hoy escucha sólo en `127.0.0.1:8001`
+(nadie más que la propia máquina puede entrar). IIS sólo haría falta en la etapa 2, si otras personas van a entrar por
+navegador: como proxy inverso con HTTPS y autenticación de Windows (la app no tiene login propio).
+
+| Recurso | Pedido | Para qué |
+|---|---|---|
+| Sistema | Windows Server 2019 o 2022, **unido al dominio** | La gMSA sólo funciona en un servidor del dominio |
+| CPU / RAM | 2 vCPU, 4 GB | Recolección e importación de unos pocos miles de equipos: carga baja, unos minutos por día |
+| Disco | 60 GB (sistema) + carpeta de la app (~5 GB alcanza por años) | raw, base SQLite con historia de backup (120 días) y registro de bajas permanente |
+| Software | Python 3.11+ instalado **para todos los usuarios**, Git, módulo AD (`RSAT-AD-PowerShell`), VMware PowerCLI | Python corre la app e importa; Git para `inventario.ps1 actualizar`; AD y PowerCLI para los recolectores |
+| Cuenta | gMSA `svc-inventario$` instalada en el servidor | Corre la tarea programada sin depender de una persona |
+| Respaldo | Incluir la carpeta de la app (sobre todo `DATABASE\` y `recolectores\secretos\`) en el backup de Veeam | El registro de bajas, las acciones y los estados declarados sólo existen ahí |
+
+**Conexiones de red salientes desde el servidor** (sólo de salida; ninguna consola se conecta al servidor):
+
+| Destino | Puerto | Para |
+|---|---|---|
+| Controladores de dominio | TCP 9389 (AD Web Services) | `Get-ADComputer` del recolector de AD |
+| vCenter | TCP 443 | PowerCLI (lectura del inventario de VMs) |
+| Consola de SentinelOne (`*.sentinelone.net`) | TCP 443 (Internet, por el proxy si lo hay) | API de agentes |
+| Servidor de Patch Manager Plus | TCP 8383 (HTTPS; 8020 si usa HTTP) | API de equipos |
+| Servidor Checkmk | TCP 443 (u 80) | Exportación CSV de la vista de hosts |
+| Carpeta compartida de reportes de Veeam ONE | TCP 445 (SMB) | Copiar los reportes programados |
+| GitHub y galería de PowerShell | TCP 443 | Sólo para instalar/actualizar (puede hacerse una vez y cerrarse) |
+
+**Conexiones entrantes:** ninguna en la etapa 1. En la etapa 2 (otros usuarios por navegador): TCP 443 hacia IIS, sólo
+desde la red interna, y la app sigue escuchando en 127.0.0.1 detrás de IIS.
+
+**Etapas**
+1. **Etapa 1 – recolección en el servidor.** El servidor trae los datos todos los días. La app puede seguir en la PC de
+   siempre leyendo `raw` desde una carpeta compartida del servidor (variable `INVENTARIO_RAW`), o correr también en el servidor
+   y usarse por escritorio remoto.
+2. **Etapa 2 – app publicada.** IIS con los módulos URL Rewrite y Application Request Routing como proxy inverso hacia
+   `127.0.0.1:8001`, certificado interno, autenticación de Windows restringida a un grupo de AD (ej. `GG-Inventario-Lectura`)
+   y la app como servicio de Windows. Se pide recién si se decide que otros la usen.
+
 ## 0. Servidor y cuenta de servicio (una vez)
 
 **Qué pedir a infraestructura**
