@@ -8,6 +8,8 @@
 #   guardar "mensaje"      prueba, hace commit y sube a GitHub
 #   version 0.6.1 "msg"    cambia la version, prueba, commit, etiqueta v0.6.1 y sube
 #   restaurar v0.6.0       vuelve el codigo a una version etiquetada (no toca raw ni DATABASE)
+#   recolectar [prueba]    trae los datos de las fuentes habilitadas (recolectores\) e importa; "prueba" no escribe
+#   secreto <fuente>       guarda cifrada la credencial de una fuente (vcenter, sentinelone, patchmanager, checkmk)
 # Si PowerShell bloquea el script:  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 param(
@@ -40,6 +42,8 @@ function Invoke-Tests {
     Write-Host "Corriendo pruebas..." -ForegroundColor Cyan
     & $Py "tests\test_inventario.py"
     if ($LASTEXITCODE -ne 0) { throw "Las pruebas fallaron. No se guarda nada." }
+    & $Py "tests\test_recolectores.py"
+    if ($LASTEXITCODE -ne 0) { throw "Las pruebas de los recolectores fallaron. No se guarda nada." }
 }
 
 switch ($Comando) {
@@ -94,5 +98,13 @@ switch ($Comando) {
         Invoke-Git checkout $Arg1 -- APP tests config.json iniciar_inventario.bat importar_datos.bat diagnostico.bat instalar_requisitos.bat
         Write-Host "Codigo restaurado a $Arg1 (queda como cambio local; revisalo y guardalo si te sirve)." -ForegroundColor Yellow
     }
-    default { Get-Content $PSCommandPath -TotalCount 14 | Select-Object -Skip 1 }
+    "recolectar" {
+        $rec = Join-Path $PSScriptRoot "recolectores\recolectar.ps1"
+        if ($Arg1 -eq "prueba") { & $rec -Prueba } elseif ($Arg1) { & $rec -Solo ($Arg1 -split ",") -Importar } else { & $rec -Importar }
+    }
+    "secreto" {
+        if (-not $Arg1) { throw "Uso:  .\inventario.ps1 secreto vcenter   (o sentinelone, patchmanager, checkmk)" }
+        & (Join-Path $PSScriptRoot "recolectores\recolectar.ps1") -Secreto $Arg1
+    }
+    default { Get-Content $PSCommandPath -TotalCount 16 | Select-Object -Skip 1 }
 }

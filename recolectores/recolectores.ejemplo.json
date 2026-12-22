@@ -1,0 +1,12 @@
+{
+  "_ayuda": "Copiar este archivo como recolectores.json (no se sube a GitHub) y completar. Las credenciales NO van acá: se cargan con  .\\recolectores\\recolectar.ps1 -Secreto <fuente>. 'minimo' = cantidad mínima de filas para aceptar una bajada (protege contra una respuesta vacía o cortada).",
+  "carpeta_raw": "D:\\Inventario_cooporativo\\raw",
+  "python": "python",
+
+  "ad":           { "habilitado": true,  "servidor": "", "base_busqueda": "", "minimo": 200 },
+  "vcenter":      { "habilitado": false, "servidor": "vcenter.vital.com.ar", "ignorar_certificado": false, "minimo": 50 },
+  "sentinelone":  { "habilitado": false, "consola": "https://EMPRESA.sentinelone.net", "filtro": "", "minimo": 200 },
+  "patchmanager": { "habilitado": false, "servidor": "https://SERVIDOR-PATCH:8383", "dominio": "", "minimo": 200 },
+  "checkmk":      { "habilitado": false, "servidor": "https://SERVIDOR-CHECKMK", "sitio": "SITIO", "vista": "allhosts", "autenticacion": "cabecera", "minimo": 20 },
+  "veeam":        { "habilitado": false, "carpeta": "\\\\SERVIDOR\\ReportesVeeam", "horas_maximas": 36 }
+}

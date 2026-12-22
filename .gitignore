@@ -8,3 +8,7 @@ diagnostico.txt
 error_inicio.txt
 __pycache__/
 .apagado
+# Recolectores: configuración local, credenciales cifradas y registros (NUNCA a GitHub)
+recolectores/recolectores.json
+recolectores/secretos/
+recolectores/registro/

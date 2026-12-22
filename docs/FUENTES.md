@@ -88,15 +88,17 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
 - **Aviso visto en la primera exportación:** "The report data might be outdated for the following backup servers: <servidor de backup>" y los tres reportes salieron **sin datos** (0 sesiones). Significa que Veeam ONE no está recolectando datos de ese servidor de Backup & Replication: revisar las alarmas de Veeam ONE y la conexión con el servidor antes de volver a exportar. Causa (18/12/2026): el 14/11/2026 se cambió el servidor de backup y Veeam ONE quedó sin sincronizar con el nuevo. Efecto: Protected VMs trae todas las VMs como no protegidas (último backup de hace más de un mes o sin backup) y los reportes de historia salen vacíos.
 - **Si se cambia el servidor de Veeam Backup & Replication:** agregar el nuevo en Veeam ONE (Data Collection), quitar el viejo, usar la misma dirección del vCenter (FQDN o IP) en los dos productos, forzar una recolección y recién después exportar los reportes.
 
-## Ideas para automatizar (a evaluar con infraestructura)
+## Automatización (desde v0.26.0)
 
-| Fuente | Vía posible |
+Cada fuente tiene su recolector en `recolectores\` que deja el archivo en `raw\` con las mismas columnas que la
+exportación manual. Qué pedir a infraestructura, cuentas de servicio (gMSA para AD, usuarios de servicio de sólo
+lectura para el resto), cómo cargar las credenciales y cómo probar cada una: **`docs/CONECTORES.md`**.
+
+| Fuente | Vía |
 |---|---|
-| Active Directory | Tarea programada de Windows con el script de arriba, con salida directa a `raw\` |
-| vCenter | PowerCLI (`Get-VM`) o RVTools por línea de comandos, en tarea programada |
-| SentinelOne | API REST de la consola (token de solo lectura) |
-| Patch Manager Plus | API REST de ManageEngine o reporte programado por correo / carpeta |
-| Nagios / Checkmk | API REST o exportación de la vista por URL |
-| Veeam ONE | Reportes programados (Saved Reports → envío por correo o a carpeta) o la pestaña REST API de Veeam ONE |
-
-En cualquier caso, el destino es el mismo: dejar el archivo en `raw\` y la app lo detecta sola.
+| Active Directory | `recolectores\ad.ps1` con la gMSA de la tarea (sin credencial) |
+| vCenter | `recolectores\vcenter.ps1` con PowerCLI y usuario Read-only |
+| SentinelOne | `recolectores\sentinelone.ps1` con la API v2.1 y token de usuario de servicio Viewer |
+| Patch Manager Plus | `recolectores\patchmanager.ps1` con la API (som/computers); mapeo a confirmar con `-Explorar` |
+| Nagios / Checkmk | `recolectores\checkmk.ps1`: exportación CSV de la vista con usuario de automatización |
+| Veeam ONE | Reportes programados a una carpeta compartida; `recolectores\veeam.ps1` copia el más nuevo |
