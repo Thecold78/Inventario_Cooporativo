@@ -305,3 +305,19 @@ body.solo-consulta td.c:has(> input.sel), body.solo-consulta th.c:has(input), bo
 body.servidor input[name="responsable"]{display:none !important}
 .solo-lectura{display:none}
 body.solo-consulta .solo-lectura{display:inline}
+
+/* Logo de la organización (Configuración) */
+.marca.con-logo{flex-direction:column;align-items:flex-start;gap:10px}
+.marca .logo-img{max-width:180px;height:52px;display:flex;align-items:center}
+.marca .logo-img img{height:100%;width:auto;max-width:100%;object-fit:contain;display:block}
+.marca .logo-img.fondo-claro{background:#fff;border-radius:8px;padding:6px 10px;height:56px;box-sizing:border-box}
+.marca.con-logo b{font-size:13.5px}
+.vista-logo{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.vista-logo .muestra{background:var(--lado);border-radius:12px;padding:18px 16px;width:230px;min-height:96px;display:flex;align-items:center}
+.vista-logo .muestra .logo-img{height:52px;max-width:180px;display:flex;align-items:center}
+.vista-logo .muestra .logo-img img{height:100%;width:auto;max-width:100%;object-fit:contain;display:block}
+.vista-logo .muestra .logo-img img:not([src]){display:none}
+.vista-logo .muestra .logo-img.fondo-claro{background:#fff;border-radius:8px;padding:6px 10px;box-sizing:border-box;height:56px}
+.zona-logo{border:2px dashed var(--borde);border-radius:12px;padding:18px;text-align:center;cursor:pointer;color:var(--tx3)}
+.zona-logo.arrastrando{border-color:var(--acento);color:var(--acento)}
+[hidden]{display:none !important}

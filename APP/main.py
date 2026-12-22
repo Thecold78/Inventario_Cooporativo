@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, urlencode
 from typing import List
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -24,6 +24,7 @@ import soporte as sop
 import sucursales as suc
 import excepciones as exc
 import identidad
+import marca
 import importar as imp
 import views
 
@@ -50,6 +51,7 @@ def render(request, nombre, contexto):
     contexto.setdefault("modo_servidor", getattr(request.state, "servidor", False))
     contexto.setdefault("usuario", getattr(request.state, "usuario", None))
     contexto.setdefault("perfil", getattr(request.state, "perfil", "gestion"))
+    contexto.setdefault("marca", marca.meta())
     if _NUEVO:
         return tpl.TemplateResponse(request, nombre, contexto)
     return tpl.TemplateResponse(nombre, contexto)
@@ -373,6 +375,63 @@ def historial_csv(q: str = ""):
         w.writerow([r.get(c) for c in cols])
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=historial_estados.csv"})
+
+
+@app.get("/configuracion", response_class=HTMLResponse)
+def configuracion(request: Request, ok: str = "", error: str = ""):
+    con = db.conectar()
+    try:
+        return render(request, "configuracion.html", ctx(request, con, pagina="configuracion", ok=ok, error=error,
+                                                          max_kb=marca.MAX_BYTES // 1024))
+    finally:
+        con.close()
+
+
+@app.post("/configuracion/logo")
+async def subir_logo(request: Request):
+    """Recibe el logo como JSON {datos: base64, fondo_claro} (la app no usa formularios multipart)."""
+    import base64
+    try:
+        cuerpo = await request.json()
+        datos = base64.b64decode(cuerpo.get("datos") or "", validate=True)
+        marca.guardar(datos, getattr(request.state, "usuario", None), cuerpo.get("fondo_claro"))
+    except marca.LogoInvalido as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "No se pudo leer el archivo enviado."}, status_code=400)
+    return {"ok": True}
+
+
+@app.post("/configuracion/logo/fondo")
+async def fondo_logo(request: Request):
+    f = await leer_form(request)
+    marca.guardar_fondo(f.get("fondo_claro") == "1", f.get("responsable"))
+    return RedirectResponse("/configuracion?ok=fondo", status_code=303)
+
+
+@app.post("/configuracion/logo/quitar")
+async def quitar_logo(request: Request):
+    await leer_form(request)
+    marca.quitar()
+    return RedirectResponse("/configuracion?ok=quitado", status_code=303)
+
+
+@app.get("/marca/logo")
+def ver_logo():
+    f, mime = marca.archivo()
+    if not f:
+        return Response(status_code=404)
+    # Un SVG se sirve sin permiso para ejecutar nada (aunque se abra suelto en el navegador)
+    return FileResponse(f, media_type=mime, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                                                     "X-Content-Type-Options": "nosniff", "Cache-Control": "max-age=86400"})
+
+
+@app.get("/favicon.ico")
+def favicon():
+    f, mime = marca.archivo()
+    if not f:
+        return Response(status_code=204)
+    return FileResponse(f, media_type=mime, headers={"Cache-Control": "max-age=3600"})
 
 
 @app.get("/ping")

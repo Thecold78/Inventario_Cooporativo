@@ -844,6 +844,33 @@ try:
     _r2 = bajas.listar(_c2, clave=_bk2)
     check(len(_r2) == 1 and _r2[0]["origen"] == "anterior" and _r2[0]["declarada"] == "2025-01-01 09:00", "bajas: las declaradas antes del registro se registran solas")
     _c2.close()
+    # ---- Configuración: logo ----
+    import base64 as _b64, zlib as _zl, struct as _st
+    import marca
+    def _png():
+        def ch(tp, d): return _st.pack(">I", len(d)) + tp + d + _st.pack(">I", _zl.crc32(tp + d) & 0xffffffff)
+        return b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", _st.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)) + ch(b"IDAT", _zl.compress(b"\x00\xff\x00\x00\x00\x00\xff")) + ch(b"IEND", b"")
+    marca.quitar()
+    check(cli.get("/configuracion").status_code == 200 and 'class="logo">IC<' in cli.get("/").text, "configuración: abre y sin logo muestra el ícono original")
+    check(cli.get("/favicon.ico").status_code == 204, "sin logo, el ícono de la pestaña no da error")
+    _r = cli.post("/configuracion/logo", json={"datos": _b64.b64encode(_png()).decode(), "fondo_claro": True})
+    check(_r.status_code == 200 and _r.json()["ok"], "configuración: sube un logo PNG")
+    _h = cli.get("/").text
+    check('src="/marca/logo?v=' in _h and "logo-img fondo-claro" in _h and 'rel="icon"' in _h, "el logo se ve en el menú (con fondo claro) y en la pestaña")
+    _l = cli.get("/marca/logo")
+    check(_l.status_code == 200 and _l.headers["content-type"] == "image/png" and "default-src 'none'" in _l.headers.get("content-security-policy", ""), "el logo se sirve como imagen y sin permiso de ejecutar nada")
+    _svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#257de0"/></svg>'
+    check(cli.post("/configuracion/logo", json={"datos": _b64.b64encode(_svg).decode()}).json()["ok"] and marca.meta()["tipo"] == "svg"
+          and not list(marca.carpeta().glob("logo.png")), "un logo nuevo (SVG) reemplaza al anterior")
+    _malo = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg>'
+    _r = cli.post("/configuracion/logo", json={"datos": _b64.b64encode(_malo).decode()})
+    check(_r.status_code == 400 and "código" in _r.json()["error"] and marca.meta()["tipo"] == "svg", "rechaza un SVG con código y conserva el logo anterior")
+    check(cli.post("/configuracion/logo", json={"datos": _b64.b64encode(b"hola, no soy una imagen").decode()}).status_code == 400, "rechaza un archivo que no es imagen")
+    check(cli.post("/configuracion/logo", json={"datos": _b64.b64encode(_png() + b"0" * (1024 * 1024)).decode()}).status_code == 400, "rechaza más de 1 MB")
+    cli.post("/configuracion/logo/fondo", data={"fondo_claro": ""})
+    check(marca.meta()["fondo_claro"] is False, "cambia sólo el fondo del logo actual")
+    check(cli.post("/configuracion/logo/quitar", follow_redirects=False).status_code == 303 and marca.meta() is None
+          and cli.get("/marca/logo").status_code == 404, "quitar el logo vuelve al ícono original")
     # ---- Modo servidor: identidad por cabecera de IIS, perfiles Consulta / Gestión ----
     import identidad
     _grupos = {("vital\\gestor", "gg-inventario-gestion"): True}
@@ -864,6 +891,8 @@ try:
         _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "x"}, headers=H("VITAL\\consulta1"), follow_redirects=False)
         check(_r.status_code == 403 and con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0] == _antes, "servidor: Consulta no puede registrar")
         check(cli.post("/importar", headers=H("VITAL\\consulta1")).status_code == 403, "servidor: Consulta no puede importar")
+        check(cli.post("/configuracion/logo", json={"datos": "eA=="}, headers=H("VITAL\\consulta1")).status_code == 403, "servidor: Consulta no puede cambiar el logo")
+        check(cli.get("/configuracion", headers=H("VITAL\\consulta1")).status_code == 200, "servidor: Consulta ve la configuración")
         check(cli.post("/apagar", headers=H("VITAL\\gestor")).status_code == 403, "servidor: nadie puede apagar la app desde el navegador")
         _r = cli.get("/acciones", headers=H("VITAL\\gestor"))
         check("Gestión" in _r.text and '<body class="solo-consulta' not in _r.text, "servidor: Gestión por grupo de AD")

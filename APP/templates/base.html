@@ -5,10 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{% endblock %} · Inventario Cooporativo</title>
 <link rel="stylesheet" href="/static/estilo.css">
+{% if marca %}<link rel="icon" href="/marca/logo?v={{ marca.version }}">{% endif %}
 </head>
 <body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}">
 <aside class="lado">
+  {% if marca %}
+  <div class="marca con-logo"><div class="logo-img{{ ' fondo-claro' if marca.fondo_claro }}"><img src="/marca/logo?v={{ marca.version }}" alt="Logo"></div><div><b>Inventario Cooporativo</b><small>Cobertura de equipos</small></div></div>
+  {% else %}
   <div class="marca"><div class="logo">IC</div><div><b>Inventario<br>Cooporativo</b><small>Cobertura de equipos</small></div></div>
+  {% endif %}
   <nav>
     <a href="/" class="{{ 'act' if pagina=='resumen' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Resumen</a>
     <a href="/parque" class="{{ 'act' if pagina=='parque' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Parque y licencias</a>
@@ -22,6 +27,7 @@
     <a href="/excepciones" class="{{ 'act' if pagina=='excepciones' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg>Estados declarados</a>
     <a href="/cruce" class="{{ 'act' if pagina=='cruce' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>Cruce</a>
     <a href="/importar" class="{{ 'act' if pagina=='importar' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Importar</a>
+    <a href="/configuracion" class="{{ 'act' if pagina=='configuracion' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuración</a>
   </nav>
   {% if modo_servidor %}
   <div class="usuario-act" data-tip="{{ 'Perfil Gestión: ve, exporta, registra y modifica' if perfil == 'gestion' else 'Perfil Consulta: ve y exporta. Para registrar o modificar hace falta el perfil de Gestión' }}"><span class="ic-u">{{ (usuario or '?').split('\\')[-1][:1]|upper }}</span><div><b>{{ (usuario or '').split('\\')[-1] }}</b><small>{{ 'Gestión' if perfil == 'gestion' else 'Consulta' }}</small></div></div>
