@@ -504,8 +504,8 @@ try:
     cli = TestClient(main.app)
     for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte", "/sucursales"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
-except ImportError:
-    print("(sin httpx: se omite la prueba de pantallas por HTTP)")
+except (ImportError, RuntimeError) as _e:   # Starlette nuevo pide httpx2 para su cliente de pruebas
+    print(f"AVISO: se omite la prueba de pantallas por HTTP (falta un paquete sólo de pruebas: {str(_e).splitlines()[0][:120]})")
 # volver a importar el mismo período no duplica; las sesiones se acumulan
 time.sleep(1.1)
 (T / "raw" / "Workload_Protection_History.xlsx").touch()
@@ -893,8 +893,8 @@ try:
         identidad.RESOLVER = None
         identidad.limpiar_cache()
     check("Cerrar aplicación" in cli.get("/").text, "modo local sin cambios: sin usuario y con botón cerrar")
-except ImportError:
-    pass
+except (ImportError, RuntimeError):
+    print("AVISO: se omiten las pruebas por HTTP (pantallas, modo servidor, bajas). Para correrlas: python -m pip install httpx2")
 con.close()
 
 print(f"OK: {ok} pruebas pasaron (versión {db.VERSION})")
