@@ -891,6 +891,7 @@ try:
         H = lambda u: {"X-Inventario-Usuario": "VITAL\\" + u}
         cuerpo = lambda r: re.search(r'<body class="([^"]*)"', r.text).group(1) if r.status_code == 200 else ""
         check(cli.get("/").status_code == 401, "servidor: sin usuario de IIS no se entra")
+        check(cli.get("/ping").status_code == 200 and cli.get("/ping").json()["version"] == db.VERSION, "servidor: /ping responde sin usuario (verificación del instalador)")
         check(cli.get("/", headers=H("intruso")).status_code == 403, "servidor: usuario del dominio sin acceso cargado no entra")
         _r = cli.get("/configuracion", headers=H("admin1"))
         check(_r.status_code == 200 and "Administrador" in _r.text and "no-admin" not in cuerpo(_r) and "Seguridad_IT_GR" in _r.text,

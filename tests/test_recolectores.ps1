@@ -96,4 +96,27 @@ $prev = Get-Content (Join-Path $Salida "Active_Directory.csv") -Raw
 $fallo = $false; try { Write-CsvRaw -Filas @([pscustomobject]@{ Name = "x" }) -Nombre "Active_Directory.csv" -CarpetaRaw $Salida -Minimo 5 | Out-Null } catch { $fallo = $true }
 Check ($fallo -and (Get-Content (Join-Path $Salida "Active_Directory.csv") -Raw) -eq $prev) "una bajada con menos filas que el mínimo no pisa la anterior"
 
+# 9) Actualizador del servidor: reemplaza el código y NUNCA toca los datos locales
+$ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path $R -Parent) "servidor\actualizar.ps1"), [ref] $null, [ref] $null)
+foreach ($n in $ast.EndBlock.Statements) {
+    $txt = $n.Extent.Text
+    if ($txt -match '^\$(Codigo|S|Conservar)\s*=' -or $txt -match '^function Copy-Codigo') { Invoke-Expression $txt }
+}
+$base = Join-Path $Salida "_act"; $inst = Join-Path $base "inst"; $paq = Join-Path $base "paq"
+function Escribir($ruta, $txt) { New-Item -ItemType Directory -Force -Path (Split-Path $ruta -Parent) | Out-Null; Set-Content -Path $ruta -Value $txt }
+Escribir (Join-Path $inst "APP/main.py") "viejo"; Escribir (Join-Path $inst "APP/sobrante.py") "borrar"
+Escribir (Join-Path $inst "recolectores/ad.ps1") "viejo"; Escribir (Join-Path $inst "recolectores/secretos/s1.json") "CREDENCIAL ACTUAL"
+Escribir (Join-Path $inst "recolectores/recolectores.json") "CONFIG ACTUAL"; Escribir (Join-Path $inst "recolectores/registro/r.log") "REGISTRO"
+Escribir (Join-Path $inst "DATABASE/inventario.db") "BASE"; Escribir (Join-Path $inst "raw/a.csv") "RAW"; Escribir (Join-Path $inst "config.json") "CONFIG SERVIDOR"
+Escribir (Join-Path $inst "servidor/app.log") "LOG"
+Escribir (Join-Path $paq "APP/main.py") "nuevo"; Escribir (Join-Path $paq "recolectores/ad.ps1") "nuevo"
+Escribir (Join-Path $paq "recolectores/secretos/s1.json") "CREDENCIAL VIEJA"; Escribir (Join-Path $paq "servidor/app.log") "LOG VIEJO"
+Escribir (Join-Path $paq "servidor/actualizar.ps1") "nuevo"; Escribir (Join-Path $paq "config.json") "NO DEBE COPIARSE"
+Copy-Codigo $paq $inst
+$lee = { param($r) (Get-Content (Join-Path $inst $r) -Raw).Trim() }
+Check ((& $lee "APP/main.py") -eq "nuevo" -and -not (Test-Path (Join-Path $inst "APP/sobrante.py")) -and (& $lee "recolectores/ad.ps1") -eq "nuevo" -and (& $lee "servidor/actualizar.ps1") -eq "nuevo") "actualizador: reemplaza el código y borra lo que ya no existe"
+Check ((& $lee "recolectores/secretos/s1.json") -eq "CREDENCIAL ACTUAL" -and (& $lee "recolectores/recolectores.json") -eq "CONFIG ACTUAL" -and (& $lee "recolectores/registro/r.log") -eq "REGISTRO" -and (& $lee "servidor/app.log") -eq "LOG") "actualizador: conserva credenciales, configuración de recolectores y registros"
+Check ((& $lee "DATABASE/inventario.db") -eq "BASE" -and (& $lee "raw/a.csv") -eq "RAW" -and (& $lee "config.json") -eq "CONFIG SERVIDOR") "actualizador: no toca la base, raw ni config.json"
+Remove-Item $base -Recurse -Force
+
 Write-Host "OK: $ok pruebas de recolectores (PowerShell)"

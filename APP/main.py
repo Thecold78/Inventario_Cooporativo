@@ -71,7 +71,7 @@ async def control_de_acceso(request: Request, call_next):
     request.state.perfil = "administrador"   # modo local (PC): sin usuarios, puede todo
     if not request.state.servidor:
         return await call_next(request)
-    if request.url.path.startswith("/static/"):
+    if request.url.path.startswith("/static/") or request.url.path == "/ping":   # /ping: sólo dice que está viva y su versión
         return await call_next(request)
     cfg = identidad.config()
     usuario = identidad.normalizar(request.headers.get(cfg["cabecera"]))

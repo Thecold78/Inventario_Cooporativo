@@ -1,0 +1,21 @@
+# Versiones exactas para el servidor (paquete sin Internet). Son las mismas con las que corren las pruebas.
+# Para cambiarlas: actualizar en la PC de desarrollo, correr las pruebas y recién ahí cambiar este archivo.
+fastapi==0.168.1
+starlette==1.7.0
+uvicorn==0.54.0
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+python-multipart==0.0.32
+pydantic==2.13.5
+pydantic_core==2.46.5
+annotated-types==0.8.0
+annotated-doc==0.0.7
+typing_extensions==4.16.0
+typing-inspection==0.4.4
+anyio==4.15.1
+sniffio==1.3.1
+idna==3.20
+h11==0.16.0
+click==8.5.0

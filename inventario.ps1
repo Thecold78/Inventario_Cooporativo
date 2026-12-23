@@ -10,6 +10,8 @@
 #   restaurar v0.6.0       vuelve el codigo a una version etiquetada (no toca raw ni DATABASE)
 #   recolectar [prueba]    trae los datos de las fuentes habilitadas (recolectores\) e importa; "prueba" no escribe
 #   secreto <fuente>       guarda cifrada la credencial de una fuente (vcenter, sentinelone, patchmanager, checkmk)
+#   paquete                arma el instalador COMPLETO del servidor (sin Internet): app + Python + IIS URL Rewrite/ARR + PowerCLI
+#   paquete actualizacion  arma el paquete liviano para actualizar el servidor (app + paquetes de Python)
 # Si PowerShell bloquea el script:  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 param(
@@ -30,7 +32,94 @@ function Get-Version {
 }
 
 function Assert-Git {
-    if (-not (Test-Path ".git")) { throw "Esta carpeta no es un repositorio git. Ver docs\FLUJO_DE_TRABAJO.md (paso 1)." }
+    if (-not (Test-Path ".git")) {
+        if (Test-Path "servidor\actualizar.ps1") {
+            throw "Esta instalacion no usa git (servidor sin Internet). Para actualizar: .\servidor\actualizar.ps1 -Paquete <ruta del .zip>  (ver docs\SERVIDOR.md)."
+        }
+        throw "Esta carpeta no es un repositorio git. Ver docs\FLUJO_DE_TRABAJO.md (paso 1)."
+    }
+}
+
+# Version de Python que se instala en el servidor (el instalador y los paquetes de Python van en el paquete)
+$PythonServidor = "3.13.12"
+$Descargas = @(
+    @{ archivo = "python-$PythonServidor-amd64.exe"; url = "https://www.python.org/ftp/python/$PythonServidor/python-$PythonServidor-amd64.exe"
+       pagina = "https://www.python.org/downloads/windows/" },
+    @{ archivo = "rewrite_amd64_en-US.msi"; url = "https://download.microsoft.com/download/1/2/8/128E2E22-C1B9-44A4-BE2A-5859ED1D4592/rewrite_amd64_en-US.msi"
+       pagina = "https://www.iis.net/downloads/microsoft/url-rewrite" },
+    @{ archivo = "requestRouter_amd64.msi"; url = "https://download.microsoft.com/download/E/9/8/E9849D6A-020E-47E4-9FD0-A023E99B54EB/requestRouter_amd64.msi"
+       pagina = "https://www.microsoft.com/download/details.aspx?id=47333" }
+)
+
+function New-Paquete([string] $Modo) {
+    # completo (primera instalacion): codigo + paquetes de Python + Python + URL Rewrite + ARR + PowerCLI
+    # actualizacion: codigo + paquetes de Python (liviano)
+    Assert-Git
+    $completo = ($Modo -ne "actualizacion")
+    Invoke-Tests
+    $ver = Get-Version
+    $pyCorta = ($PythonServidor -split '\.')[0..1] -join '.'
+    $commit = (& git rev-parse --short HEAD).Trim()
+    $tmp = Join-Path $env:TEMP ("inv_paquete_" + [guid]::NewGuid().ToString("N"))
+    $dest = Join-Path $tmp "Inventario"
+    New-Item -ItemType Directory -Path $dest | Out-Null
+    try {
+        # Solo archivos versionados: nunca entran DATABASE, raw, secretos, registros ni configuracion local
+        foreach ($f in (& git ls-files)) {
+            $o = Join-Path $PSScriptRoot $f
+            if (-not (Test-Path $o -PathType Leaf)) { continue }
+            $d = Join-Path $dest $f
+            New-Item -ItemType Directory -Force -Path (Split-Path $d -Parent) | Out-Null
+            Copy-Item $o $d
+        }
+        # config.json viaja como ejemplo: la del servidor nunca se pisa
+        Move-Item (Join-Path $dest "config.json") (Join-Path $dest "config.ejemplo.json") -Force
+        Copy-Item (Join-Path $dest "servidor\INSTALAR.cmd") (Join-Path $dest "INSTALAR.cmd")
+        Write-Host "Bajando paquetes de Python para Windows / Python $pyCorta..."
+        & $Py -m pip download -r "APP\requirements-servidor.txt" -d (Join-Path $dest "wheels") --only-binary=:all: `
+            --platform win_amd64 --python-version $pyCorta --implementation cp --quiet
+        if ($LASTEXITCODE -ne 0) { throw "No se pudieron bajar los paquetes de Python para $pyCorta." }
+        if ($completo) {
+            # instaladores: se guardan en paquetes\instaladores para no bajarlos cada vez (se pueden dejar ahi a mano)
+            $cache = Join-Path $PSScriptRoot "paquetes\instaladores"
+            New-Item -ItemType Directory -Force -Path $cache | Out-Null
+            New-Item -ItemType Directory -Force -Path (Join-Path $dest "instaladores") | Out-Null
+            $faltan = @()
+            foreach ($d in $Descargas) {
+                $f = Join-Path $cache $d.archivo
+                if (-not (Test-Path $f)) {
+                    Write-Host "Bajando $($d.archivo)..."
+                    try { Invoke-WebRequest -Uri $d.url -OutFile $f -UseBasicParsing } catch { Remove-Item $f -ErrorAction SilentlyContinue }
+                }
+                if (Test-Path $f) { Copy-Item $f (Join-Path $dest "instaladores") } else { $faltan += $d }
+            }
+            if ($faltan.Count) {
+                foreach ($d in $faltan) { Write-Host "No se pudo bajar $($d.archivo). Bajalo de $($d.pagina) y dejalo en $cache" -ForegroundColor Yellow }
+                throw "Faltan instaladores: volve a correr  .\inventario.ps1 paquete  cuando esten en $cache"
+            }
+            $pcli = Join-Path $cache "PowerCLI"
+            if (-not (Test-Path $pcli)) {
+                Write-Host "Bajando VMware PowerCLI (tarda unos minutos, una sola vez)..."
+                New-Item -ItemType Directory -Path $pcli | Out-Null
+                Save-Module -Name VMware.PowerCLI -Path $pcli -Repository PSGallery
+            }
+            Copy-Item $pcli (Join-Path $dest "modulos") -Recurse
+        }
+        $tipo = if ($completo) { "completo" } else { "actualizacion" }
+        @("Inventario Cooporativo - paquete de instalacion", "tipo=$tipo", "version=$ver", "commit=$commit",
+          "python=$pyCorta", "python_instalador=$PythonServidor", ("armado=" + (Get-Date -Format "yyyy-MM-dd HH:mm"))) |
+            Set-Content (Join-Path $dest "PAQUETE.txt") -Encoding UTF8
+        New-Item -ItemType Directory -Force -Path "paquetes" | Out-Null
+        $zip = Join-Path $PSScriptRoot ("paquetes\Inventario_{0}_{1}.zip" -f $ver, $tipo)
+        if (Test-Path $zip) { Remove-Item $zip -Force }
+        Compress-Archive -Path (Join-Path $dest "*") -DestinationPath $zip
+        $mb = [math]::Round((Get-Item $zip).Length / 1MB, 1)
+        Write-Host "Paquete listo: $zip ($mb MB, version $ver, $tipo)" -ForegroundColor Green
+        if ($completo) { Write-Host "En el servidor: descomprimirlo y ejecutar INSTALAR.cmd como administrador (ver docs\SERVIDOR.md)." }
+        else { Write-Host "En el servidor:  .\servidor\actualizar.ps1 -Paquete <ruta del zip>" }
+    } finally {
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Invoke-Git {
@@ -63,6 +152,7 @@ switch ($Comando) {
         Write-Host "Listo. Version local: $(Get-Version). Reinicia con .\inventario.ps1 iniciar" -ForegroundColor Green
     }
     "probar" { Invoke-Tests }
+    "paquete" { New-Paquete $Arg1 }
     "iniciar" { & ".\iniciar_inventario.bat" }
     "importar" { & $Py "APP\importar.py" }
     "guardar" {
@@ -106,5 +196,5 @@ switch ($Comando) {
         if (-not $Arg1) { throw "Uso:  .\inventario.ps1 secreto vcenter   (o sentinelone, patchmanager, checkmk)" }
         & (Join-Path $PSScriptRoot "recolectores\recolectar.ps1") -Secreto $Arg1
     }
-    default { Get-Content $PSCommandPath -TotalCount 16 | Select-Object -Skip 1 }
+    default { Get-Content $PSCommandPath -TotalCount 18 | Select-Object -Skip 1 }
 }

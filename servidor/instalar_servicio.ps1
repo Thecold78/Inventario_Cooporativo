@@ -10,8 +10,26 @@ if (-not $adm.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) 
 $raiz = Split-Path $PSScriptRoot -Parent
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python no está en el PATH del sistema: instalarlo 'para todos los usuarios'." }
 
-# Requisitos de Python (una vez, para todos los usuarios)
-& python -m pip install --upgrade -r (Join-Path $raiz "APP\requirements.txt") | Out-Null
+# Primera instalación desde el paquete: config.json a partir del ejemplo (después se edita la sección servidor)
+if (-not (Test-Path (Join-Path $raiz "config.json")) -and (Test-Path (Join-Path $raiz "config.ejemplo.json"))) {
+    Copy-Item (Join-Path $raiz "config.ejemplo.json") (Join-Path $raiz "config.json")
+    Write-Host "config.json creado desde el ejemplo." -ForegroundColor Yellow
+}
+
+# Paquetes de Python SIN Internet: vienen en la carpeta wheels del paquete (.\inventario.ps1 paquete <versión de Python>)
+$wheels = Join-Path $raiz "wheels"
+if (Test-Path $wheels) {
+    & python -m pip install --no-index --find-links $wheels -r (Join-Path $raiz "APP\requirements-servidor.txt") | Out-Null
+} else {
+    & python -m pip install --upgrade -r (Join-Path $raiz "APP\requirements.txt") | Out-Null
+}
+if ($LASTEXITCODE -ne 0) { throw "No se pudieron instalar los paquetes de Python (¿la versión de Python coincide con la del paquete?)." }
+# PowerCLI sin Internet, si vino en el paquete
+$mod = Join-Path $raiz "modulos"
+if (Test-Path $mod) {
+    Get-ChildItem $mod -Directory | ForEach-Object { Copy-Item $_.FullName (Join-Path $env:ProgramFiles "WindowsPowerShell\Modules\$($_.Name)") -Recurse -Force }
+    Write-Host "PowerCLI instalado desde el paquete."
+}
 
 # Permisos: la cuenta de servicio modifica la carpeta de la app (base, raw, registro) y nada más
 & icacls $raiz /grant "${Cuenta}:(OI)(CI)M" | Out-Null
@@ -25,10 +43,10 @@ Register-ScheduledTask -TaskName $Nombre -Action $accion -Trigger $disparo -Prin
 Start-ScheduledTask -TaskName $Nombre
 Start-Sleep 6
 try {
-    $r = Invoke-WebRequest "http://127.0.0.1:8001/ping" -UseBasicParsing -TimeoutSec 10 -Headers @{ "X-Inventario-Usuario" = "prueba-local" }
+    $r = Invoke-WebRequest "http://127.0.0.1:8001/ping" -UseBasicParsing -TimeoutSec 10
     Write-Host "Aplicación corriendo: $($r.Content)" -ForegroundColor Green
 } catch {
     Write-Host "La aplicación no respondió todavía. Ver servidor\app.log" -ForegroundColor Yellow
 }
 Write-Host "Tarea '$Nombre': arranca con el servidor y se reinicia si se cae (cuenta $Cuenta)."
-Write-Host "Para actualizar:  .\inventario.ps1 actualizar   y luego   Stop-ScheduledTask '$Nombre'; Start-ScheduledTask '$Nombre'"
+Write-Host "Para actualizar: copiar el paquete nuevo y correr  .\servidor\actualizar.ps1 -Paquete <ruta del zip>"

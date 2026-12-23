@@ -13,44 +13,83 @@ sin depender de la PC de nadie.
 
 ## 1. Qué pedir a infraestructura
 
+La VM **no tiene salida a Internet**, salvo una única regla hacia la consola de SentinelOne. Todo el software que
+necesita viaja en el **paquete de instalación** (no hay que pedir que instalen Python, Git, URL Rewrite, ARR ni PowerCLI).
+
 | # | Pedido | Detalle |
 |---|---|---|
 | 1 | **VM Windows Server 2019/2022** unida al dominio | 2 vCPU, 4 GB RAM, 60 GB. Nombre sugerido: `INVENTARIO` |
 | 2 | **Nombre DNS** | ej. `inventario.vital.com.ar` apuntando a la VM |
 | 3 | **Certificado** de la CA interna para ese nombre | Instalado en *Equipo local → Personal* de la VM |
-| 4 | **Grupo administrador** | `Seguridad_IT_GR` (ya existe): administradores de respaldo. El resto de los accesos se cargan desde la app (Configuración → Accesos, ver `docs/ACCESOS.md`) |
-| 5 | **gMSA** `svc-inventario$` autorizada para la VM | Corre la app y la recolección (ver `docs/CONECTORES.md`, punto 0) |
-| 6 | **Software en la VM** | Python 3.11+ *para todos los usuarios* (con "Add to PATH"), Git, URL Rewrite 2.1 y Application Request Routing 3.0 (descargas de Microsoft), módulo AD (`RSAT-AD-PowerShell`), PowerCLI |
-| 7 | **Firewall** | Entrante: TCP 443 desde la red interna (y 80 si se quiere redirigir). Salientes: los de `docs/CONECTORES.md` |
-| 8 | **Backup** | La carpeta de la app (sobre todo `DATABASE\`) en el backup de Veeam |
+| 4 | **gMSA** `svc-inventario$` autorizada para la VM | Corre la app y la recolección (ver `docs/CONECTORES.md`, punto 0) |
+| 5 | **Grupo administrador** | `Seguridad_IT_GR` (ya existe): administradores de respaldo. El resto de los accesos se cargan desde la app (`docs/ACCESOS.md`) |
+| 6 | **Firewall** | Entrante: TCP 443 desde la red interna. Salientes: sólo hacia las consolas internas y **una única regla a Internet: la consola de SentinelOne (HTTPS 443)** (`docs/CONECTORES.md`) |
+| 7 | **Backup** | La carpeta de la app (sobre todo `DATABASE\`) en el backup de Veeam |
+| 8 | **Copiar el paquete a la VM** | Un `.zip` de unos 100–200 MB (por carpeta compartida o como lo permita infra) |
 | 9 | **GPO (opcional)** | Agregar `https://inventario.vital.com.ar` a la zona *Intranet local* para que el navegador entre sin pedir usuario |
 
-## 2. Instalación (administrador de la VM)
+## 2. Instalación sin Internet (paquete)
 
-**Acceso de la VM a GitHub (sin depender de una persona):** el repositorio es privado. En la VM no se usa la cuenta
-de GitHub de nadie: se crea una **clave de despliegue de sólo lectura** (*deploy key*) para este repositorio
-(GitHub → repositorio → Settings → Deploy keys → Add, sin "Allow write access") con una clave SSH generada en la VM
-(`ssh-keygen -t ed25519`). Así la VM sólo puede *leer* este repositorio. A futuro conviene que el repositorio pase a
-una organización de GitHub de la empresa, para que tampoco dependa de una cuenta personal.
+### 2.1 Armar el paquete (en una PC con Internet, la de desarrollo)
 
 ```powershell
-# 1) La app (mismo repositorio que en la PC), con la clave de despliegue
-git clone git@github.com:Thecold78/Inventario_Cooporativo.git D:\Inventario_cooporativo
 cd D:\Inventario_cooporativo
-
-# 2) La app como servicio con la gMSA (arranca con el servidor, se reinicia si se cae)
-.\servidor\instalar_servicio.ps1 -Cuenta 'VITAL\svc-inventario$'
-
-# 3) IIS: HTTPS, usuario de Windows y grupos autorizados
-.\servidor\instalar_iis.ps1 -Nombre inventario.vital.com.ar -Certificado <huella del certificado>
-
-# 4) Recolección diaria (docs/CONECTORES.md)
-copy recolectores\recolectores.ejemplo.json recolectores\recolectores.json   # completar
-.\recolectores\instalar_tarea.ps1 -Cuenta 'VITAL\svc-inventario$' -Hora 06:30
+.\inventario.ps1 paquete               # completo: primera instalación
+.\inventario.ps1 paquete actualizacion # liviano: para actualizar después
 ```
 
-Los datos actuales (base con acciones, bajas, sucursales, soporte, estados declarados) se pasan copiando la carpeta
-`DATABASE\` de la PC a la VM con la app detenida (`Stop-ScheduledTask "Inventario Cooporativo - aplicacion"`).
+Queda en `paquetes\Inventario_<versión>_completo.zip` y contiene:
+
+| Contenido | Para qué |
+|---|---|
+| La aplicación, los recolectores, los scripts y la documentación | El programa (sólo archivos versionados: nunca datos, credenciales ni configuración local) |
+| `config.ejemplo.json` | La configuración del servidor se crea a partir de él y **nunca se pisa** al actualizar |
+| `wheels\` | Los paquetes de Python en las **versiones exactas probadas** (`APP\requirements-servidor.txt`) |
+| `instaladores\` (sólo completo) | Python 3.13 (64 bits), URL Rewrite 2.1 y Application Request Routing 3.0 de Microsoft |
+| `modulos\` (sólo completo) | VMware PowerCLI para el recolector de vCenter |
+| `INSTALAR.cmd` | El instalador |
+| `PAQUETE.txt` | Versión, fecha y versión de Python del paquete |
+
+Los instaladores se bajan una vez y quedan en `paquetes\instaladores\`. Si alguna descarga falla, el comando dice de
+qué página oficial bajarla y dónde dejarla.
+
+### 2.2 Instalar en la VM (administrador de la VM)
+
+1. Copiar el `.zip` completo a la VM y descomprimirlo (por ejemplo en `C:\Temp\Inventario`).
+2. Clic derecho en **`INSTALAR.cmd` → Ejecutar como administrador**. Pregunta la carpeta de la app
+   (por defecto `D:\Inventario_cooporativo`), la gMSA, el nombre del sitio y el certificado (lo muestra para elegir).
+3. El instalador hace, en orden y salteando lo que ya esté:
+   Python → roles de IIS y módulo de AD → URL Rewrite → ARR → PowerCLI → la app → verifica la gMSA →
+   la app como servicio → el sitio https en IIS → la tarea diaria de recolección.
+4. Al terminar: revisar `config.json` (administradores de respaldo), entrar con un usuario de `Seguridad_IT_GR` y cargar
+   los accesos; completar `recolectores\recolectores.json` y las credenciales (`docs/CONECTORES.md`).
+
+Se puede volver a ejecutar sin problema (por ejemplo, si faltaba la gMSA). Registro: `servidor\inventario_instalacion_*.log`.
+
+### 2.3 Actualizar a una versión nueva
+
+```powershell
+.\servidor\actualizar.ps1 -Paquete C:\Temp\Inventario_0.31.0_actualizacion.zip
+```
+
+Detiene la app, guarda una copia de la versión actual **y de la base** en `versiones\`, copia el código nuevo **sin
+tocar** la base, `raw`, `config.json`, `recolectores.json`, las credenciales ni los registros, instala los paquetes de
+Python incluidos, arranca la app y verifica que responda con la versión nueva. **Si no arranca, vuelve sola a la
+anterior.** Guarda las últimas 5 copias. Registro: `servidor\actualizaciones.log`.
+
+### 2.4 Volver a una versión anterior
+
+```powershell
+.\servidor\volver_version.ps1                                  # lista las copias guardadas
+.\servidor\volver_version.ps1 -Copia 0.30.0_20261223-1430      # vuelve el código (datos actuales)
+.\servidor\volver_version.ps1 -Copia 0.30.0_20261223-1430 -ConBase   # también la base de ese momento
+```
+
+### 2.5 Pasar los datos actuales
+
+Para conservar acciones, registro de bajas, sucursales, soporte, estados y logo: con la app detenida
+(`Stop-ScheduledTask "Inventario Cooporativo - aplicacion"`), copiar la carpeta `DATABASE\` de la PC a la VM y volver a
+iniciarla (`Start-ScheduledTask ...`).
 
 ## 3. Cómo funciona la seguridad
 
@@ -67,8 +106,8 @@ Los datos actuales (base con acciones, bajas, sucursales, soporte, estados decla
 | Tarea | Cómo |
 |---|---|
 | Dar acceso a un colega | Configuración → Accesos (un administrador), o agregarlo a un grupo de AD que ya tenga acceso (hasta 10 minutos) |
-| Actualizar a una versión nueva | `.\inventario.ps1 actualizar` y reiniciar: `Stop-ScheduledTask "Inventario Cooporativo - aplicacion"; Start-ScheduledTask "Inventario Cooporativo - aplicacion"` |
-| Volver a una versión anterior | `.\inventario.ps1 restaurar <commit>` y reiniciar |
+| Actualizar a una versión nueva | En la PC: `.\inventario.ps1 paquete actualizacion`; en la VM: `.\servidor\actualizar.ps1 -Paquete <zip>` |
+| Volver a una versión anterior | `.\servidor\volver_version.ps1` (lista) y `-Copia <nombre>` |
 | Ver errores de la app | `servidor\app.log` |
 | Ver la recolección diaria | `recolectores\registro\recoleccion_AAAA-MM.log` y el Resumen (bajadas viejas) |
 | Cambiar administradores de respaldo | `config.json` → `servidor` → `administradores_respaldo` y reiniciar la app |

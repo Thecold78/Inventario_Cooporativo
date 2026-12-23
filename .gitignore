@@ -13,3 +13,11 @@ recolectores/recolectores.json
 recolectores/secretos/
 recolectores/registro/
 servidor/app.log
+# Paquetes de instalacion y copias de versiones (servidor sin Internet)
+paquetes/
+versiones/
+wheels/
+modulos/
+servidor/actualizaciones.log
+PAQUETE.txt
+config.ejemplo.json

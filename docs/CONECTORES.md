@@ -25,7 +25,7 @@ navegador: como proxy inverso con HTTPS y autenticación de Windows (la app no t
 | Sistema | Windows Server 2019 o 2022, **unido al dominio** | La gMSA sólo funciona en un servidor del dominio |
 | CPU / RAM | 2 vCPU, 4 GB | Recolección e importación de unos pocos miles de equipos: carga baja, unos minutos por día |
 | Disco | 60 GB (sistema) + carpeta de la app (~5 GB alcanza por años) | raw, base SQLite con historia de backup (120 días) y registro de bajas permanente |
-| Software | Python 3.11+ instalado **para todos los usuarios**, Git, módulo AD (`RSAT-AD-PowerShell`), VMware PowerCLI | Python corre la app e importa; Git para `inventario.ps1 actualizar`; AD y PowerCLI para los recolectores |
+| Software | Lo instala el paquete (`INSTALAR.cmd`): Python 3.13, IIS con URL Rewrite y ARR, módulo AD, VMware PowerCLI | Sin Internet: todo viaja en el paquete |
 | Cuenta | gMSA `svc-inventario$` instalada en el servidor | Corre la tarea programada sin depender de una persona |
 | Respaldo | Incluir la carpeta de la app (sobre todo `DATABASE\` y `recolectores\secretos\`) en el backup de Veeam | El registro de bajas, las acciones y los estados declarados sólo existen ahí |
 
@@ -35,11 +35,11 @@ navegador: como proxy inverso con HTTPS y autenticación de Windows (la app no t
 |---|---|---|
 | Controladores de dominio | TCP 9389 (AD Web Services) | `Get-ADComputer` del recolector de AD |
 | vCenter | TCP 443 | PowerCLI (lectura del inventario de VMs) |
-| Consola de SentinelOne (`*.sentinelone.net`) | TCP 443 (Internet, por el proxy si lo hay) | API de agentes |
+| Consola de SentinelOne (la dirección exacta de la consola, ej. `empresa.sentinelone.net`) | TCP 443 (**única salida a Internet**, por el proxy si lo hay) | API de agentes |
 | Servidor de Patch Manager Plus | TCP 8383 (HTTPS; 8020 si usa HTTP) | API de equipos |
 | Servidor Checkmk | TCP 443 (u 80) | Exportación CSV de la vista de hosts |
 | Carpeta compartida de reportes de Veeam ONE | TCP 445 (SMB) | Copiar los reportes programados |
-| GitHub y galería de PowerShell | TCP 443 | Sólo para instalar/actualizar (puede hacerse una vez y cerrarse) |
+| — | — | **Nada más hacia Internet**: el software llega en el paquete de instalación (`docs/SERVIDOR.md`) |
 
 **Conexiones entrantes:** ninguna en la etapa 1. En la etapa 2 (otros usuarios por navegador): TCP 443 hacia IIS, sólo
 desde la red interna, y la app sigue escuchando en 127.0.0.1 detrás de IIS.
@@ -69,8 +69,7 @@ desde la red interna, y la app sigue escuchando en 127.0.0.1 detrás de IIS.
    Install-ADServiceAccount svc-inventario
    Test-ADServiceAccount svc-inventario     # debe responder True
    ```
-3. Python y la app instalados en ese servidor (mismo `inventario.ps1 actualizar`). Hoy los `.bat` buscan Python en el
-   perfil de `dmedina`: en el servidor se usa `"python"` del sistema (campo `python` de `recolectores.json`).
+3. Python y la app los instala el paquete completo (`INSTALAR.cmd`, ver `docs/SERVIDOR.md`), sin Internet.
 
 **Después (administrador del servidor)**
 ```powershell
@@ -112,7 +111,7 @@ habilitadas e importa. Registro de cada corrida: `recolectores\registro\recolecc
 |---|---|
 | Identidad | **Usuario de servicio de vCenter** (ej. `svc-inventario@vsphere.local`, o uno de AD dedicado), con el rol **Read-only** asignado en la raíz del vCenter y propagado. |
 | Credencial | `.\inventario.ps1 secreto vcenter` (usuario y contraseña). Si la contraseña vence por política, pedir que no venza o anotar la fecha de cambio. |
-| Requisito | VMware PowerCLI en el servidor: `Install-Module VMware.PowerCLI -Scope AllUsers` (una vez). |
+| Requisito | VMware PowerCLI: lo instala el paquete completo (`INSTALAR.cmd`). |
 | Qué trae | Las columnas de la pestaña vInfo de RVTools que usa la app: VM, Powerstate, Template, SRM Placeholder, DNS Name, Primary IP Address, PowerOn, Creation date, Heartbeat, SMBIOS UUID, sistema operativo (config y Tools), Annotation, Datacenter, Cluster, Host, Folder y los atributos Ambiente, Función y Job BKP. |
 | Certificado | Si vCenter usa un certificado interno, instalar su CA en el servidor. `ignorar_certificado: true` sólo como último recurso. |
 | Alternativa | Si hoy se usa RVTools, también tiene línea de comandos (`-c ExportvInfo2csv`). Se eligió PowerCLI porque maneja la credencial sin dejar contraseñas en la línea de comandos. |
