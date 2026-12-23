@@ -41,10 +41,16 @@
   "servidor": {
     "activo": false,
     "cabecera": "X-Inventario-Usuario",
-    "grupo_gestion": "GG-Inventario-Gestion",
+    "administradores_respaldo": {
+      "grupos": [
+        "Seguridad_IT_GR"
+      ],
+      "usuarios": []
+    },
+    "grupo_gestion": "",
     "grupo_consulta": "",
     "usuarios_gestion": [],
     "minutos_cache": 10,
-    "_ayuda": "Sólo para la VM. activo=true (o la variable INVENTARIO_SERVIDOR=1 que pone servidor\\iniciar_servidor.cmd): usuarios por IIS. Gestión = grupo_gestion o usuarios_gestion; Consulta = el resto que IIS deja pasar (o grupo_consulta si se completa)."
+    "_ayuda": "Sólo para el servidor (en la PC no se usa). administradores_respaldo: grupos/usuarios de AD que SIEMPRE son Administrador (sólo se cambian acá, por quien administra el servidor). El resto de los accesos (Consulta, Gestión, Administrador) se maneja desde la app: Configuración → Accesos. grupo_gestion, grupo_consulta y usuarios_gestion quedan por compatibilidad. Ver docs/ACCESOS.md."
   }
 }

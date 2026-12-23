@@ -4,8 +4,70 @@
 <div class="cab"><div><h1>Configuración</h1><div class="sub">Personalización de la aplicación. Se guarda junto a la base de datos (carpeta DATABASE): no se pierde al actualizar y no se sube a GitHub.</div></div></div>
 {% if ok == 'guardado' %}<div class="toast-ok" id="toast-ok">✔ Logo guardado. Ya se ve en el menú de todas las pantallas.</div>
 {% elif ok == 'quitado' %}<div class="toast-ok" id="toast-ok">✔ Logo quitado: se volvió al ícono original.</div>
-{% elif ok == 'fondo' %}<div class="toast-ok" id="toast-ok">✔ Fondo del logo actualizado.</div>{% endif %}
+{% elif ok == 'fondo' %}<div class="toast-ok" id="toast-ok">✔ Fondo del logo actualizado.</div>
+{% elif ok == 'acceso-agregado' %}<div class="toast-ok" id="toast-ok">✔ Acceso agregado. Vale desde el próximo pedido de esa persona.</div>
+{% elif ok == 'acceso-cambiado' %}<div class="toast-ok" id="toast-ok">✔ Perfil cambiado.</div>
+{% elif ok == 'acceso-sincambios' %}<div class="toast-ok" id="toast-ok">Ese acceso ya tenía ese perfil: no hubo cambios.</div>
+{% elif ok == 'acceso-quitado' %}<div class="toast-ok" id="toast-ok">✔ Acceso quitado.</div>{% endif %}
+{% if aviso %}<div class="toast-ok" style="border-color:var(--adv-tx)">⚠ {{ aviso }}</div>{% endif %}
 <div class="toast-ok toast-error" id="toast-error" {{ '' if error else 'hidden' }}>✘ <span id="error-txt">{{ error }}</span></div>
+
+<div class="tarjeta" style="margin-bottom:16px" id="accesos">
+  <h2>Accesos</h2>
+  <p class="nota">Quién puede entrar cuando la aplicación está publicada en el servidor, y qué puede hacer. Se cargan <b>grupos de AD</b> (lo recomendado) o <b>usuarios</b> puntuales. Si una persona entra por más de una vía, vale el perfil más alto; si no entra por ninguna, no tiene acceso.</p>
+  <div class="solo-local nota" style="border-left:3px solid var(--acento);padding-left:10px">Estás en la PC (modo local): acá no hay usuarios y no se aplican. Podés dejarlos cargados: viajan con la base al servidor.</div>
+  <table class="mini" style="margin:8px 0 14px">
+    <tr><th>Consulta</th><td>Ve todas las pantallas y exporta.</td></tr>
+    <tr><th>Gestión</th><td>Además registra acciones, bajas y estados; edita sucursales, soporte y licencias; importa.</td></tr>
+    <tr><th>Administrador</th><td>Además maneja esta Configuración: accesos y logo.</td></tr>
+  </table>
+
+  <h3 style="font-size:14px;margin:6px 0">Administradores de respaldo <span class="info" data-tip="Definidos en config.json (sección servidor → administradores_respaldo). Sólo los cambia quien administra el servidor. Siempre son Administrador, aunque se borre todo desde esta pantalla: evitan quedar sin nadie que pueda entrar.">i</span></h3>
+  <p style="margin:0 0 12px">{% for tipo, nombre in respaldo %}<span class="chip">🔒 {{ nombre }} <small style="color:var(--tx3)">({{ tipo }})</small></span> {% else %}<span style="color:var(--adv-tx)">Ninguno definido en config.json.</span>{% endfor %}</p>
+
+  <div class="tabla-wrap"><table>
+    <tr><th>Tipo</th><th>Grupo / usuario de AD</th><th>Perfil</th><th>Nota</th><th>Agregado</th><th class="solo-admin"></th></tr>
+    {% for a in accesos %}<tr>
+      <td>{{ 'Grupo' if a.tipo == 'grupo' else 'Usuario' }}</td>
+      <td><b>{{ a.nombre }}</b></td>
+      <td><span class="solo-noadmin">{{ nombre_perfil[a.perfil] }}</span>
+        <form method="post" action="/configuracion/accesos/guardar" class="filtros solo-admin" style="margin:0;gap:6px">
+          <input type="hidden" name="tipo" value="{{ a.tipo }}"><input type="hidden" name="nombre" value="{{ a.nombre }}"><input type="hidden" name="nota" value="{{ a.nota or '' }}">
+          <select name="perfil" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">{% for k, v in nombre_perfil.items() %}<option value="{{ k }}" {{ 'selected' if a.perfil == k }}>{{ v }}</option>{% endfor %}</select>
+        </form></td>
+      <td>{{ a.nota or '—' }}</td>
+      <td style="white-space:nowrap">{{ a.agregado|fecha }}<br><small style="color:var(--tx3)">{{ a.responsable or '' }}</small></td>
+      <td class="solo-admin"><form method="post" action="/configuracion/accesos/quitar" style="margin:0" onsubmit="return confirm('¿Quitar el acceso de {{ a.nombre }}?')"><input type="hidden" name="id" value="{{ a.id }}"><button class="btn sec">Quitar</button></form></td>
+    </tr>{% else %}<tr><td colspan="6" class="vacio">Todavía no hay accesos cargados: sólo entran los administradores de respaldo.</td></tr>{% endfor %}
+  </table></div>
+
+  <form method="post" action="/configuracion/accesos/guardar" class="filtros solo-admin" style="margin-top:12px;flex-wrap:wrap">
+    <select name="tipo"><option value="grupo">Grupo de AD</option><option value="usuario">Usuario</option></select>
+    <input name="nombre" placeholder="Nombre tal como está en AD (ej. Soporte_IT_GR)" required style="min-width:280px">
+    <select name="perfil">{% for k, v in nombre_perfil.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <input name="nota" placeholder="Nota (opcional)" style="min-width:200px">
+    <button class="btn">Agregar</button>
+  </form>
+
+  <div class="solo-admin" style="margin-top:18px">
+    <h3 style="font-size:14px;margin:6px 0">Probar un usuario <span class="info" data-tip="Muestra con qué perfil entraría una persona y por qué (qué grupo o usuario le da el acceso), consultando sus grupos en AD.">i</span></h3>
+    <form method="get" action="/configuracion#accesos" class="filtros" style="margin:0">
+      <input name="probar" value="{{ probar }}" placeholder="usuario (ej. jperez)" style="min-width:220px"><button class="btn sec">Probar</button>
+    </form>
+    {% if prueba %}<div class="toast-ok" style="margin-top:10px;{{ '' if prueba.perfil else 'border-color:var(--adv-tx)' }}">
+      <b>{{ prueba.usuario }}</b>: {% if prueba.perfil %}entra como <b>{{ nombre_perfil[prueba.perfil] }}</b>{% else %}<b>sin acceso</b>{% endif %} — {{ prueba.motivo }}.
+      <br><small style="color:var(--tx3)">{% if prueba.grupos %}Grupos en AD ({{ prueba.grupos|length }}): {{ prueba.grupos|join(', ') }}{% else %}AD no informó grupos (usuario inexistente, o AD no disponible desde acá).{% endif %}</small></div>{% endif %}
+  </div>
+
+  <details class="ficha" style="margin-top:16px"><summary>Historial de cambios de accesos ({{ hist_accesos|length }})</summary>
+    <div class="tabla-wrap" style="margin-top:8px"><table>
+      <tr><th>Fecha</th><th>Movimiento</th><th>Grupo / usuario</th><th>Perfil</th><th>Quién</th></tr>
+      {% for h in hist_accesos %}<tr><td style="white-space:nowrap">{{ h.fecha|fecha }}</td><td>{{ h.movimiento }}</td><td>{{ h.nombre }} <small style="color:var(--tx3)">({{ h.tipo }})</small></td>
+        <td>{% if h.perfil_anterior %}{{ nombre_perfil.get(h.perfil_anterior, h.perfil_anterior) }} → {% endif %}{{ nombre_perfil.get(h.perfil, '—') if h.perfil else 'sin acceso' }}</td><td>{{ h.responsable or '—' }}</td></tr>
+      {% else %}<tr><td colspan="5" class="vacio">Sin cambios todavía.</td></tr>{% endfor %}
+    </table></div>
+  </details>
+</div>
 
 <div class="tarjeta" style="margin-bottom:16px">
   <h2>Logo</h2>
@@ -23,7 +85,7 @@
     </div>
   </div>
 
-  <div class="solo-gestion" style="margin-top:16px">
+  <div class="solo-admin" style="margin-top:16px">
     <label class="zona-logo" id="zona" for="archivo">Arrastrá el logo acá o <b>hacé clic para elegir un archivo</b><input type="file" id="archivo" accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" hidden></label>
     <div class="filtros" style="margin-top:12px;align-items:center">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fondo-claro" {{ 'checked' if marca and marca.fondo_claro }}> Fondo blanco detrás del logo <span class="info" data-tip="Activalo si el logo es oscuro y no se lee sobre el menú azul oscuro.">i</span></label>

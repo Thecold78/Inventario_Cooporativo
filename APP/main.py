@@ -50,7 +50,7 @@ def render(request, nombre, contexto):
     contexto["request"] = request
     contexto.setdefault("modo_servidor", getattr(request.state, "servidor", False))
     contexto.setdefault("usuario", getattr(request.state, "usuario", None))
-    contexto.setdefault("perfil", getattr(request.state, "perfil", "gestion"))
+    contexto.setdefault("perfil", getattr(request.state, "perfil", "administrador"))
     contexto.setdefault("marca", marca.meta())
     if _NUEVO:
         return tpl.TemplateResponse(request, nombre, contexto)
@@ -68,7 +68,7 @@ async def control_de_acceso(request: Request, call_next):
     Modo local (PC): sin cambios, quien abre la app puede todo."""
     request.state.servidor = identidad.activo()
     request.state.usuario = None
-    request.state.perfil = "gestion"
+    request.state.perfil = "administrador"   # modo local (PC): sin usuarios, puede todo
     if not request.state.servidor:
         return await call_next(request)
     if request.url.path.startswith("/static/"):
@@ -85,9 +85,13 @@ async def control_de_acceso(request: Request, call_next):
     request.state.usuario, request.state.perfil = usuario, pf
     if request.url.path == "/apagar":
         return PlainTextResponse("En el servidor la aplicación no se puede cerrar desde el navegador.", status_code=403)
-    if request.method not in ("GET", "HEAD") and pf != "gestion":
-        return HTMLResponse(_PAGINA_ACCESO.format(titulo="Perfil de consulta",
-                            texto="Tu perfil permite ver y exportar. Para registrar o modificar datos hace falta el perfil de Gestión."), status_code=403)
+    if request.method not in ("GET", "HEAD"):
+        if request.url.path.startswith("/configuracion/") and pf != "administrador":
+            return HTMLResponse(_PAGINA_ACCESO.format(titulo="Sólo administradores",
+                                texto="La configuración (accesos y logo) la cambia el perfil Administrador."), status_code=403)
+        if pf == "consulta":
+            return HTMLResponse(_PAGINA_ACCESO.format(titulo="Perfil de consulta",
+                                texto="Tu perfil permite ver y exportar. Para registrar o modificar datos hace falta el perfil de Gestión."), status_code=403)
     return await call_next(request)
 
 
@@ -378,13 +382,53 @@ def historial_csv(q: str = ""):
 
 
 @app.get("/configuracion", response_class=HTMLResponse)
-def configuracion(request: Request, ok: str = "", error: str = ""):
+def configuracion(request: Request, ok: str = "", error: str = "", aviso: str = "", probar: str = ""):
     con = db.conectar()
     try:
-        return render(request, "configuracion.html", ctx(request, con, pagina="configuracion", ok=ok, error=error,
-                                                          max_kb=marca.MAX_BYTES // 1024))
+        prueba = None
+        if probar.strip() and getattr(request.state, "perfil", "administrador") == "administrador":
+            identidad.limpiar_cache()
+            pf, motivo = identidad.evaluar(con, probar.strip())
+            prueba = {"usuario": probar.strip(), "perfil": pf, "motivo": motivo,
+                      "grupos": sorted(identidad.grupos_de(probar.strip()))}
+        return render(request, "configuracion.html", ctx(
+            request, con, pagina="configuracion", ok=ok, error=error, aviso=aviso, max_kb=marca.MAX_BYTES // 1024,
+            accesos=identidad.listar(con), respaldo=identidad.respaldo(), hist_accesos=identidad.historial(con, 100),
+            nombre_perfil=identidad.NOMBRE_PERFIL, prueba=prueba, probar=probar))
     finally:
         con.close()
+
+
+@app.post("/configuracion/accesos/guardar")
+async def acceso_guardar(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        mov, aviso = identidad.guardar(con, f.get("tipo"), f.get("nombre"), f.get("perfil"),
+                                       getattr(request.state, "usuario", None), f.get("nota"))
+    except identidad.AccesoInvalido as e:
+        return RedirectResponse("/configuracion?" + urlencode({"error": str(e)}) + "#accesos", status_code=303)
+    finally:
+        con.close()
+    q = {"ok": "acceso-" + mov.lower().replace(" ", "")}
+    if aviso:
+        q["aviso"] = aviso
+    return RedirectResponse("/configuracion?" + urlencode(q) + "#accesos", status_code=303)
+
+
+@app.post("/configuracion/accesos/quitar")
+async def acceso_quitar(request: Request):
+    f = await leer_form(request)
+    con = db.conectar()
+    try:
+        identidad.quitar(con, int(f.get("id") or 0), getattr(request.state, "usuario", None))
+    except identidad.AccesoInvalido as e:
+        return RedirectResponse("/configuracion?" + urlencode({"error": str(e)}) + "#accesos", status_code=303)
+    except ValueError:
+        pass
+    finally:
+        con.close()
+    return RedirectResponse("/configuracion?ok=acceso-quitado#accesos", status_code=303)
 
 
 @app.post("/configuracion/logo")

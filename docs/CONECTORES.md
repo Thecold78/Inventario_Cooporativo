@@ -49,7 +49,7 @@ desde la red interna, y la app sigue escuchando en 127.0.0.1 detrás de IIS.
    siempre leyendo `raw` desde una carpeta compartida del servidor (variable `INVENTARIO_RAW`), o correr también en el servidor
    y usarse por escritorio remoto.
 2. **Etapa 2 – app publicada.** IIS con los módulos URL Rewrite y Application Request Routing como proxy inverso hacia
-   `127.0.0.1:8001`, certificado interno, autenticación de Windows restringida a un grupo de AD (ej. `GG-Inventario-Lectura`)
+   `127.0.0.1:8001`, certificado interno, autenticación de Windows; perfiles y accesos desde la app (`docs/ACCESOS.md`)
    y la app como servicio de Windows. Se pide recién si se decide que otros la usen.
 
 ## 0. Servidor y cuenta de servicio (una vez)

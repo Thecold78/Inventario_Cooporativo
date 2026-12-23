@@ -26,6 +26,8 @@ import cruce  # noqa: E402
 import excepciones as exc  # noqa: E402
 import contratos  # noqa: E402
 import json  # noqa: E402
+import re  # noqa: E402
+import urllib.parse  # noqa: E402
 import datetime  # noqa: E402
 
 ok = 0
@@ -871,57 +873,100 @@ try:
     check(marca.meta()["fondo_claro"] is False, "cambia sólo el fondo del logo actual")
     check(cli.post("/configuracion/logo/quitar", follow_redirects=False).status_code == 303 and marca.meta() is None
           and cli.get("/marca/logo").status_code == 404, "quitar el logo vuelve al ícono original")
-    # ---- Modo servidor: identidad por cabecera de IIS, perfiles Consulta / Gestión ----
+    # ---- Modo servidor: identidad por cabecera de IIS; perfiles Consulta / Gestión / Administrador ----
     import identidad
-    _grupos = {("vital\\gestor", "gg-inventario-gestion"): True}
-    identidad.RESOLVER = lambda u, g: _grupos.get((u.lower(), g.lower()), False)
+    _cfgp = pathlib.Path(os.environ["INVENTARIO_CONFIG"])
+    _cfg0 = _cfgp.read_text(encoding="utf-8") if _cfgp.exists() else None
+    _cfg1 = json.loads(_cfg0) if _cfg0 else {}
+    _cfg1["servidor"] = {"administradores_respaldo": {"grupos": ["Seguridad_IT_GR"], "usuarios": []}}
+    _cfgp.write_text(json.dumps(_cfg1), encoding="utf-8")
+    _grupos = {"admin1": {"VITAL\\Seguridad_IT_GR", "VITAL\\Domain Users"}, "gestor": {"VITAL\\Soporte_GR"},
+               "lector": {"VITAL\\Lectores_GR"}, "jefe": set(), "intruso": {"VITAL\\Domain Users"}}
+    identidad.RESOLVER = lambda u: _grupos.get(identidad.corto(u), set())
+    identidad.EXISTE = lambda tipo, n: n.lower() in {"soporte_gr", "lectores_gr", "jefe", "otro_gr"}
     identidad.limpiar_cache()
     os.environ["INVENTARIO_SERVIDOR"] = "1"
+    con.execute("DELETE FROM accesos"); con.execute("DELETE FROM accesos_historial"); con.commit()
     try:
-        H = lambda u: {"X-Inventario-Usuario": u}
+        H = lambda u: {"X-Inventario-Usuario": "VITAL\\" + u}
+        cuerpo = lambda r: re.search(r'<body class="([^"]*)"', r.text).group(1) if r.status_code == 200 else ""
         check(cli.get("/").status_code == 401, "servidor: sin usuario de IIS no se entra")
-        _r = cli.get("/", headers=H("vital\\consulta1"))
-        check(_r.status_code == 200 and "consulta1" in _r.text and "Consulta" in _r.text and '<body class="solo-consulta' in _r.text
-              and "Cerrar aplicación" not in _r.text, "servidor: Consulta entra, ve su usuario y no tiene botón cerrar")
-        for _pg in ("/", "/equipos", "/hallazgos", "/parque", "/backup", "/sucursales", "/soporte", "/acciones", "/bajas",
-                    "/excepciones", "/cruce", "/importar", "/novedades", "/equipos.csv", "/bajas.csv", "/acciones.csv", "/backup.csv"):
-            check(cli.get(_pg, headers=H("VITAL\\consulta1")).status_code == 200, f"servidor: Consulta puede ver {_pg}")
-        _antes = con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0]
+        check(cli.get("/", headers=H("intruso")).status_code == 403, "servidor: usuario del dominio sin acceso cargado no entra")
+        _r = cli.get("/configuracion", headers=H("admin1"))
+        check(_r.status_code == 200 and "Administrador" in _r.text and "no-admin" not in cuerpo(_r) and "Seguridad_IT_GR" in _r.text,
+              "servidor: Seguridad_IT_GR es administrador de respaldo y se ve en Accesos")
+        # el administrador carga accesos
+        for _t, _n, _p in (("grupo", "Soporte_GR", "gestion"), ("grupo", "Lectores_GR", "consulta")):
+            _r = cli.post("/configuracion/accesos/guardar", data={"tipo": _t, "nombre": _n, "perfil": _p}, headers=H("admin1"), follow_redirects=False)
+            check(_r.status_code == 303 and "acceso-agregado" in _r.headers["location"], f"servidor: el administrador agrega {_n}")
+        _r = cli.post("/configuracion/accesos/guardar", data={"tipo": "grupo", "nombre": "NoExiste_GR", "perfil": "gestion"}, headers=H("admin1"), follow_redirects=False)
+        check("error=" in _r.headers["location"] and not con.execute("SELECT 1 FROM accesos WHERE nombre='NoExiste_GR'").fetchone(),
+              "servidor: un grupo que no existe en AD no se agrega")
+        # Gestión
+        _r = cli.get("/acciones", headers=H("gestor"))
+        check(_r.status_code == 200 and "Gestión" in _r.text and "solo-consulta" not in cuerpo(_r) and "no-admin" in cuerpo(_r), "servidor: Gestión por grupo de AD cargado en Accesos")
+        check(cli.post("/configuracion/accesos/guardar", data={"tipo": "usuario", "nombre": "gestor", "perfil": "administrador"}, headers=H("gestor")).status_code == 403,
+              "servidor: Gestión no puede darse más permisos")
+        check(cli.post("/configuracion/logo", json={"datos": "eA=="}, headers=H("gestor")).status_code == 403, "servidor: Gestión no cambia el logo")
         _k = con.execute("SELECT clave FROM equipos LIMIT 1").fetchone()[0]
-        _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "x"}, headers=H("VITAL\\consulta1"), follow_redirects=False)
-        check(_r.status_code == 403 and con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0] == _antes, "servidor: Consulta no puede registrar")
-        check(cli.post("/importar", headers=H("VITAL\\consulta1")).status_code == 403, "servidor: Consulta no puede importar")
-        check(cli.post("/configuracion/logo", json={"datos": "eA=="}, headers=H("VITAL\\consulta1")).status_code == 403, "servidor: Consulta no puede cambiar el logo")
-        check(cli.get("/configuracion", headers=H("VITAL\\consulta1")).status_code == 200, "servidor: Consulta ve la configuración")
-        check(cli.post("/apagar", headers=H("VITAL\\gestor")).status_code == 403, "servidor: nadie puede apagar la app desde el navegador")
-        _r = cli.get("/acciones", headers=H("VITAL\\gestor"))
-        check("Gestión" in _r.text and '<body class="solo-consulta' not in _r.text, "servidor: Gestión por grupo de AD")
         _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "prueba servidor", "responsable": "otro nombre",
-                                                   "volver": "/acciones"}, headers=H("vital\\gestor"), follow_redirects=False)
+                                                   "volver": "/acciones"}, headers=H("gestor"), follow_redirects=False)
         _ult = con.execute("SELECT responsable FROM acciones ORDER BY id DESC LIMIT 1").fetchone()[0]
         check(_r.status_code == 303 and _ult == "VITAL\\gestor", f"servidor: el responsable es el usuario que entró ({_ult})")
-        # AD no responde: entra como Consulta (nunca más permiso por error)
-        identidad.RESOLVER = lambda u, g: (_ for _ in ()).throw(RuntimeError("sin AD"))
+        # Consulta
+        _r = cli.get("/", headers=H("lector"))
+        check(_r.status_code == 200 and "lector" in _r.text and "Consulta" in _r.text and "solo-consulta" in cuerpo(_r)
+              and "Cerrar aplicación" not in _r.text, "servidor: Consulta entra, ve su usuario y no tiene botón cerrar")
+        for _pg in ("/", "/equipos", "/hallazgos", "/parque", "/backup", "/sucursales", "/soporte", "/acciones", "/bajas",
+                    "/excepciones", "/cruce", "/importar", "/novedades", "/configuracion", "/equipos.csv", "/bajas.csv", "/acciones.csv", "/backup.csv"):
+            check(cli.get(_pg, headers=H("lector")).status_code == 200, f"servidor: Consulta puede ver {_pg}")
+        _antes = con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0]
+        _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "x"}, headers=H("lector"), follow_redirects=False)
+        check(_r.status_code == 403 and con.execute("SELECT COUNT(*) FROM acciones").fetchone()[0] == _antes, "servidor: Consulta no puede registrar")
+        check(cli.post("/importar", headers=H("lector")).status_code == 403, "servidor: Consulta no puede importar")
+        check("entra como" not in cli.get("/configuracion?probar=gestor", headers=H("lector")).text, "servidor: sólo el administrador prueba usuarios")
+        check(cli.post("/apagar", headers=H("admin1")).status_code == 403, "servidor: nadie puede apagar la app desde el navegador")
+        # probar un usuario
+        _r = cli.get("/configuracion?probar=gestor", headers=H("admin1"))
+        check("entra como <b>Gestión</b>" in _r.text and "soporte_gr" in _r.text, "servidor: probar un usuario muestra perfil y motivo")
+        check("sin acceso" in cli.get("/configuracion?probar=intruso", headers=H("admin1")).text, "servidor: probar un usuario sin acceso")
+        # resguardos: nadie se quita a sí mismo el perfil de Administrador
+        cli.post("/configuracion/accesos/guardar", data={"tipo": "usuario", "nombre": "jefe", "perfil": "administrador"}, headers=H("admin1"))
+        check(identidad.perfil("VITAL\\jefe") == "administrador", "servidor: usuario puntual como administrador")
+        _r = cli.post("/configuracion/accesos/guardar", data={"tipo": "usuario", "nombre": "jefe", "perfil": "consulta"}, headers=H("jefe"), follow_redirects=False)
+        check("perder" in urllib.parse.unquote_plus(_r.headers["location"]) and identidad.perfil("VITAL\\jefe") == "administrador",
+              "servidor: no podés bajarte a vos mismo de Administrador")
+        _idj = con.execute("SELECT id FROM accesos WHERE nombre='jefe'").fetchone()[0]
+        _r = cli.post("/configuracion/accesos/quitar", data={"id": _idj}, headers=H("jefe"), follow_redirects=False)
+        check("error=" in _r.headers["location"] and identidad.perfil("VITAL\\jefe") == "administrador", "servidor: no podés quitarte tu propio acceso de Administrador")
+        cli.post("/configuracion/accesos/guardar", data={"tipo": "grupo", "nombre": "Soporte_GR", "perfil": "consulta"}, headers=H("admin1"))
+        check(identidad.perfil("VITAL\\gestor") == "consulta", "servidor: cambiar el perfil de un grupo vale enseguida")
+        cli.post("/configuracion/accesos/quitar", data={"id": _idj}, headers=H("admin1"))
+        check(cli.get("/", headers=H("jefe")).status_code == 403, "servidor: otro administrador quita el acceso")
+        _hist = identidad.historial(con)
+        check([h["movimiento"] for h in _hist][:3] == ["Quitado", "Cambiado", "Agregado"] and _hist[0]["responsable"] == "VITAL\\admin1",
+              "servidor: historial de accesos con quién lo hizo")
+        # AD caído: los grupos no cuentan (nunca más permiso por error); los usuarios por nombre sí
+        cli.post("/configuracion/accesos/guardar", data={"tipo": "usuario", "nombre": "jefe", "perfil": "gestion"}, headers=H("admin1"))
+        identidad.RESOLVER = lambda u: (_ for _ in ()).throw(RuntimeError("sin AD"))
         identidad.limpiar_cache()
-        check('<body class="solo-consulta' in cli.get("/", headers=H("VITAL\\gestor")).text, "servidor: si AD no responde, entra como Consulta")
-        # grupo de consulta configurado: quien no está, no entra
-        _cfg0 = json.loads(pathlib.Path(os.environ["INVENTARIO_CONFIG"]).read_text(encoding="utf-8")) if pathlib.Path(os.environ["INVENTARIO_CONFIG"]).exists() else {}
-        _cfg1 = dict(_cfg0); _cfg1["servidor"] = {"grupo_consulta": "GG-Inventario-Consulta", "usuarios_gestion": ["jefe"]}
-        pathlib.Path(os.environ["INVENTARIO_CONFIG"]).write_text(json.dumps(_cfg1), encoding="utf-8")
-        identidad.RESOLVER = lambda u, g: u.lower() == "vital\\lector" and g.lower() == "gg-inventario-consulta"
-        identidad.limpiar_cache()
-        check(cli.get("/", headers=H("VITAL\\intruso")).status_code == 403, "servidor: fuera de los grupos no entra")
-        check(cli.get("/", headers=H("VITAL\\lector")).status_code == 200, "servidor: miembro del grupo de consulta entra")
-        check('<body class="solo-consulta' not in cli.get("/", headers=H("VITAL\\jefe")).text, "servidor: usuarios_gestion por nombre")
-        if _cfg0:
-            pathlib.Path(os.environ["INVENTARIO_CONFIG"]).write_text(json.dumps(_cfg0), encoding="utf-8")
-        else:
-            pathlib.Path(os.environ["INVENTARIO_CONFIG"]).unlink()
+        check(cli.get("/", headers=H("admin1")).status_code == 403 and identidad.perfil("VITAL\\jefe") == "gestion",
+              "servidor: si AD no responde, sólo valen los usuarios cargados por nombre")
+        # compatibilidad: usuarios_gestion de config.json
+        _cfg1["servidor"]["usuarios_gestion"] = ["viejo"]
+        _cfgp.write_text(json.dumps(_cfg1), encoding="utf-8")
+        check(identidad.perfil("VITAL\\viejo") == "gestion", "servidor: usuarios_gestion de config.json sigue valiendo")
     finally:
         os.environ.pop("INVENTARIO_SERVIDOR", None)
         identidad.RESOLVER = None
+        identidad.EXISTE = None
         identidad.limpiar_cache()
-    check("Cerrar aplicación" in cli.get("/").text, "modo local sin cambios: sin usuario y con botón cerrar")
+        if _cfg0 is None:
+            _cfgp.unlink()
+        else:
+            _cfgp.write_text(_cfg0, encoding="utf-8")
+    check("Cerrar aplicación" in cli.get("/").text and "no-admin" not in re.search(r'<body class="([^"]*)"', cli.get("/configuracion").text).group(1),
+          "modo local sin cambios: sin usuario, con botón cerrar y configuración completa")
 except (ImportError, RuntimeError):
     print("AVISO: se omiten las pruebas por HTTP (pantallas, modo servidor, bajas). Para correrlas: python -m pip install httpx2")
 con.close()

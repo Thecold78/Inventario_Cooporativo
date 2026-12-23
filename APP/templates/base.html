@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/estilo.css">
 {% if marca %}<link rel="icon" href="/marca/logo?v={{ marca.version }}">{% endif %}
 </head>
-<body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}">
+<body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}{{ ' no-admin' if perfil != 'administrador' }}">
 <aside class="lado">
   {% if marca %}
   <div class="marca con-logo"><div class="logo-img{{ ' fondo-claro' if marca.fondo_claro }}"><img src="/marca/logo?v={{ marca.version }}" alt="Logo"></div><div><b>Inventario Cooporativo</b><small>Cobertura de equipos</small></div></div>
@@ -30,7 +30,8 @@
     <a href="/configuracion" class="{{ 'act' if pagina=='configuracion' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuración</a>
   </nav>
   {% if modo_servidor %}
-  <div class="usuario-act" data-tip="{{ 'Perfil Gestión: ve, exporta, registra y modifica' if perfil == 'gestion' else 'Perfil Consulta: ve y exporta. Para registrar o modificar hace falta el perfil de Gestión' }}"><span class="ic-u">{{ (usuario or '?').split('\\')[-1][:1]|upper }}</span><div><b>{{ (usuario or '').split('\\')[-1] }}</b><small>{{ 'Gestión' if perfil == 'gestion' else 'Consulta' }}</small></div></div>
+  {% set desc_pf = {'administrador': 'Perfil Administrador: además de registrar y modificar, maneja la Configuración (accesos y logo)', 'gestion': 'Perfil Gestión: ve, exporta, registra y modifica', 'consulta': 'Perfil Consulta: ve y exporta. Para registrar o modificar hace falta el perfil de Gestión'} %}
+  <div class="usuario-act" data-tip="{{ desc_pf[perfil] }}"><span class="ic-u">{{ (usuario or '?').split('\\')[-1][:1]|upper }}</span><div><b>{{ (usuario or '').split('\\')[-1] }}</b><small>{{ {'administrador': 'Administrador', 'gestion': 'Gestión', 'consulta': 'Consulta'}[perfil] }}</small></div></div>
   <div class="pie"><a href="/novedades" data-tip="Ver qué cambió en cada versión">Versión {{ VERSION }} · novedades</a><br>Herramienta interna de Sistemas · información confidencial.</div>
   {% else %}
   <button class="cerrar" type="button" onclick="cerrarApp()" data-tip="Detiene la aplicación y cierra todas sus pestañas">⏻ Cerrar aplicación</button>

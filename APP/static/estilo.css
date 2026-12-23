@@ -318,6 +318,11 @@ body.solo-consulta .solo-lectura{display:inline}
 .vista-logo .muestra .logo-img img{height:100%;width:auto;max-width:100%;object-fit:contain;display:block}
 .vista-logo .muestra .logo-img img:not([src]){display:none}
 .vista-logo .muestra .logo-img.fondo-claro{background:#fff;border-radius:8px;padding:6px 10px;box-sizing:border-box;height:56px}
-.zona-logo{border:2px dashed var(--borde);border-radius:12px;padding:18px;text-align:center;cursor:pointer;color:var(--tx3)}
+.zona-logo{display:block;margin-top:14px;border:2px dashed var(--borde);border-radius:12px;padding:18px;text-align:center;cursor:pointer;color:var(--tx3)}
 .zona-logo.arrastrando{border-color:var(--acento);color:var(--acento)}
 [hidden]{display:none !important}
+body.no-admin .solo-admin{display:none !important}
+.solo-local{display:none}
+body:not(.servidor) .solo-local{display:block}
+.solo-noadmin{display:none}
+body.no-admin .solo-noadmin{display:inline}
