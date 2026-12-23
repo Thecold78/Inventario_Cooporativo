@@ -11,7 +11,7 @@ $raiz = Split-Path $PSScriptRoot -Parent
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python no está en el PATH del sistema: instalarlo 'para todos los usuarios'." }
 
 # Requisitos de Python (una vez, para todos los usuarios)
-& python -m pip install --upgrade fastapi uvicorn jinja2 openpyxl | Out-Null
+& python -m pip install --upgrade -r (Join-Path $raiz "APP\requirements.txt") | Out-Null
 
 # Permisos: la cuenta de servicio modifica la carpeta de la app (base, raw, registro) y nada más
 & icacls $raiz /grant "${Cuenta}:(OI)(CI)M" | Out-Null

@@ -27,9 +27,15 @@ sin depender de la PC de nadie.
 
 ## 2. Instalación (administrador de la VM)
 
+**Acceso de la VM a GitHub (sin depender de una persona):** el repositorio es privado. En la VM no se usa la cuenta
+de GitHub de nadie: se crea una **clave de despliegue de sólo lectura** (*deploy key*) para este repositorio
+(GitHub → repositorio → Settings → Deploy keys → Add, sin "Allow write access") con una clave SSH generada en la VM
+(`ssh-keygen -t ed25519`). Así la VM sólo puede *leer* este repositorio. A futuro conviene que el repositorio pase a
+una organización de GitHub de la empresa, para que tampoco dependa de una cuenta personal.
+
 ```powershell
-# 1) La app (mismo repositorio que en la PC)
-git clone https://github.com/Thecold78/Inventario_Cooporativo.git D:\Inventario_cooporativo
+# 1) La app (mismo repositorio que en la PC), con la clave de despliegue
+git clone git@github.com:Thecold78/Inventario_Cooporativo.git D:\Inventario_cooporativo
 cd D:\Inventario_cooporativo
 
 # 2) La app como servicio con la gMSA (arranca con el servidor, se reinicia si se cae)
