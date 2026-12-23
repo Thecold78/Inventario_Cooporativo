@@ -77,7 +77,7 @@ c.push(new Paragraph({ children: [new TextRun({ text: "Manual de instalación de
 c.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: AZUL, space: 4 } }, children: [] }));
 c.push(P("Herramienta interna de Sistemas para consultar la cobertura de equipos (AD, vCenter, SentinelOne, Patch Manager, Checkmk/Nagios y Veeam ONE)."));
 c.push(TABLA(["Dato", "Valor"], [
-  ["Versión de la aplicación", "0.29.0"],
+  ["Versión de la aplicación", "0.30.0"],
   ["Fecha", "23/12/2026"],
   ["Repositorio", "GitHub privado Thecold78/Inventario_Cooporativo"],
   ["Documentos relacionados (en el repositorio)", "docs/SERVIDOR.md, docs/CONECTORES.md, docs/ACCESOS.md"],
@@ -87,7 +87,7 @@ c.push(SALTO());
 
 // 1
 c.push(H1("1. Qué se va a instalar y cómo funciona"));
-c.push(P("La aplicación se publica en una máquina virtual (VM) Windows del dominio para que los colegas de Sistemas la consulten desde el navegador con su usuario de Windows. Todos los días, una tarea programada trae los datos de cada consola y la aplicación los importa."));
+c.push(P("La aplicación se publica en una máquina virtual (VM) Windows del dominio para que los colegas de Sistemas la consulten desde el navegador con su usuario de Windows. Todos los días, una tarea programada trae los datos de cada consola y la aplicación los importa. La VM **no tiene salida a Internet** (salvo una regla hacia la consola de SentinelOne): todo el software se instala desde un **paquete de instalación** armado en la PC de desarrollo."));
 c.push(TABLA(["Componente", "Qué hace"], [
   ["Navegador del colega", "Entra a https://inventario.vital.com.ar con su sesión de Windows (no hay contraseñas nuevas)."],
   ["IIS (en la VM)", "Portero: pone HTTPS, reconoce al usuario de Windows y le pasa la petición a la aplicación. No ejecuta la aplicación."],
@@ -118,20 +118,19 @@ c.push(TABLA(["Recurso", "Pedido", "Para qué"], [
   ["Backup", "Incluir la carpeta de la aplicación (en especial DATABASE y recolectores\\secretos) en Veeam", "Registro de bajas, acciones, estados y accesos sólo existen ahí"],
 ], [2100, 4000, 3538]));
 
-c.push(H2("2.2 Software que debe tener instalado la VM"));
-c.push(TABLA(["Software", "Versión", "Cómo se instala", "Para qué"], [
-  ["IIS (roles Web-Server, Web-Windows-Auth, Web-Url-Auth, Web-Mgmt-Console)", "Incluido en Windows Server", "Lo instala el script instalar_iis.ps1", "Publicar la aplicación con HTTPS y autenticación de Windows"],
-  ["URL Rewrite", "2.1", "Descarga de Microsoft (iis.net), instalador .msi", "Reenviar las peticiones de IIS a la aplicación"],
-  ["Application Request Routing (ARR)", "3.0", "Descarga de Microsoft (iis.net), instalador .msi", "IIS como proxy inverso"],
-  ["Python", "3.11 o superior", "Instalador de python.org: opción \"Install for all users\" y \"Add Python to PATH\"", "Ejecuta la aplicación y la importación"],
-  ["Paquetes de Python", "Los de APP\\requirements.txt", "Los instala el script instalar_servicio.ps1", "fastapi, uvicorn, jinja2, openpyxl, python-multipart"],
-  ["Git para Windows", "Actual", "git-scm.com", "Descargar y actualizar la aplicación desde GitHub"],
-  ["Módulo de AD para PowerShell", "RSAT-AD-PowerShell", "Install-WindowsFeature RSAT-AD-PowerShell", "Recolector de Active Directory y gMSA"],
-  ["VMware PowerCLI", "Actual", "Install-Module VMware.PowerCLI -Scope AllUsers", "Recolector de vCenter"],
-  ["Windows PowerShell", "5.1", "Incluido en Windows", "Recolectores y scripts de instalación"],
-  ["Cliente OpenSSH", "Incluido en Windows", "Característica opcional de Windows", "Clave de despliegue de sólo lectura para GitHub"],
-], [2650, 1300, 2700, 2988]));
-c.push(NOTA("No hace falta SQL Server: la base es un archivo SQLite que maneja la propia aplicación."));
+c.push(H2("2.2 Software: viaja en el paquete de instalación"));
+c.push(P("No hay que pedir que se instale nada a mano: el **paquete completo** trae todo y el instalador (`INSTALAR.cmd`) lo instala en orden, sin Internet."));
+c.push(TABLA(["Software", "Versión", "Cómo llega", "Para qué"], [
+  ["Python (64 bits)", "3.13", "Instalador oficial dentro del paquete; se instala para todos los usuarios", "Ejecuta la aplicación y la importación"],
+  ["Paquetes de Python", "Versiones fijas probadas (APP\\requirements-servidor.txt)", "Carpeta wheels del paquete", "fastapi, uvicorn, jinja2, openpyxl y sus dependencias"],
+  ["IIS (Web-Server, Web-Windows-Auth, Web-Url-Auth, Web-Mgmt-Console)", "Incluido en Windows Server", "Lo activa el instalador", "Publicar la aplicación con HTTPS y autenticación de Windows"],
+  ["URL Rewrite", "2.1", "Instalador oficial de Microsoft dentro del paquete", "Reenviar las peticiones de IIS a la aplicación"],
+  ["Application Request Routing (ARR)", "3.0", "Instalador oficial de Microsoft dentro del paquete", "IIS como proxy inverso"],
+  ["Módulo de AD para PowerShell", "RSAT-AD-PowerShell", "Lo activa el instalador (viene con Windows Server)", "Recolector de AD y gMSA"],
+  ["VMware PowerCLI", "Actual al armar el paquete", "Carpeta modulos del paquete", "Recolector de vCenter"],
+  ["Windows PowerShell", "5.1", "Incluido en Windows", "Recolectores y scripts"],
+], [2650, 1700, 2600, 2688]));
+c.push(NOTA("No hace falta SQL Server ni Git: la base es un archivo SQLite que maneja la propia aplicación y el código llega en el paquete."));
 
 c.push(H2("2.3 Cuentas y grupos"));
 c.push(TABLA(["Qué", "Detalle", "Para qué"], [
@@ -169,55 +168,76 @@ c.push(TABLA(["Destino", "Puerto", "Para"], [
   ["Controladores de dominio", "TCP 9389 (AD Web Services)", "Recolector de AD (Get-ADComputer)"],
   ["Controladores de dominio", "Kerberos/LDAP habituales del dominio", "gMSA, autenticación de usuarios y consulta de grupos"],
   ["vCenter", "TCP 443", "Recolector de vCenter (PowerCLI)"],
-  ["Consola de SentinelOne (*.sentinelone.net, Internet)", "TCP 443 (por el proxy si lo hay)", "API de agentes"],
+  ["Consola de SentinelOne (la dirección exacta de la consola)", "TCP 443 — única salida a Internet (por el proxy si lo hay)", "API de agentes"],
   ["Servidor de Patch Manager Plus", "TCP 8383 (HTTPS) u 8020 (HTTP)", "API de equipos"],
   ["Servidor Checkmk", "TCP 443 u 80", "Exportación de la vista de hosts"],
   ["Carpeta compartida de reportes de Veeam ONE", "TCP 445 (SMB)", "Copiar los reportes programados"],
-  ["github.com y powershellgallery.com", "TCP 443 (SSH 22 para git si se usa clave)", "Instalar y actualizar la aplicación y PowerCLI"],
+  ["Internet (cualquier otro destino)", "Bloqueado", "No hace falta: el software llega en el paquete"],
 ], [3500, 2700, 3438]));
 
-c.push(H2("2.5 Acceso de la VM a GitHub"));
-c.push(P("El repositorio es privado. La VM no usa la cuenta de GitHub de ninguna persona: se crea una **clave de despliegue de sólo lectura** (deploy key) para este repositorio."));
-c.push(...N([
-  "En la VM: `ssh-keygen -t ed25519 -C \"inventario-vm\"` (sin frase de paso, en el perfil del administrador que instala).",
-  "En GitHub: repositorio → Settings → Deploy keys → Add deploy key, pegar la clave pública (`.pub`), **sin** marcar \"Allow write access\".",
-  "A futuro conviene pasar el repositorio a una organización de GitHub de la empresa, para que no dependa de una cuenta personal.",
+c.push(H2("2.5 Cómo llega el software a la VM: el paquete"));
+c.push(P("En la PC de desarrollo (que tiene Internet) se arma el paquete con un comando. Queda en `paquetes\\` como un `.zip` de unos 100 a 200 MB que se copia a la VM como lo permita Infraestructura (por ejemplo, una carpeta compartida)."));
+c.push(...CODIGO([
+  "cd D:\\Inventario_cooporativo",
+  ".\\inventario.ps1 paquete                 # completo: primera instalación",
+  ".\\inventario.ps1 paquete actualizacion   # liviano: para actualizar después",
 ]));
-
+c.push(TABLA(["Contenido del paquete", "Para qué"], [
+  ["Aplicación, recolectores, scripts y documentación", "El programa. Sólo archivos versionados: nunca datos, credenciales ni configuración local."],
+  ["config.ejemplo.json", "La configuración del servidor se crea a partir de él y nunca se pisa al actualizar."],
+  ["wheels", "Paquetes de Python en las versiones exactas probadas."],
+  ["instaladores (sólo completo)", "Python 3.13, URL Rewrite 2.1 y ARR 3.0 (oficiales)."],
+  ["modulos (sólo completo)", "VMware PowerCLI."],
+  ["INSTALAR.cmd y PAQUETE.txt", "El instalador, y la versión y fecha del paquete."],
+], [3600, 6038]));
+c.push(NOTA("Los instaladores se bajan una sola vez y quedan guardados en `paquetes\\instaladores`. Si alguna descarga falla, el comando indica de qué página oficial bajarla y dónde dejarla."));
 c.push(H2("2.6 Lista de verificación del pedido"));
 c.push(TABLA(["#", "Pedido", "Responsable", "Listo"], [
   ["1", "VM Windows Server 2019/2022 en el dominio (2 vCPU, 4 GB, 60 GB)", "Infraestructura", "☐"],
   ["2", "Nombre DNS inventario.vital.com.ar", "Infraestructura", "☐"],
   ["3", "Certificado de la CA interna instalado en la VM", "Infraestructura", "☐"],
   ["4", "gMSA svc-inventario$ autorizada e instalada en la VM", "Infraestructura", "☐"],
-  ["5", "Software de la tabla 2.2 (URL Rewrite, ARR, Python, Git, RSAT, PowerCLI)", "Infraestructura", "☐"],
-  ["6", "Firewall: entrante 443 y salientes de la tabla 2.4", "Redes / Seguridad", "☐"],
+  ["5", "Copiar el paquete de instalación a la VM (carpeta compartida u otro medio)", "Infraestructura", "☐"],
+  ["6", "Firewall: entrante 443; salientes de la tabla 2.4 (única salida a Internet: consola de SentinelOne)", "Redes / Seguridad", "☐"],
   ["7", "Usuarios de servicio: vCenter, SentinelOne, Patch Manager, Checkmk", "Dueños de cada consola", "☐"],
   ["8", "Veeam ONE resincronizado y 4 reportes programados a carpeta compartida", "Backup", "☐"],
   ["9", "Backup de la carpeta de la aplicación", "Backup", "☐"],
-  ["10", "Clave de despliegue de GitHub", "Sistemas", "☐"],
+  ["10", "Armar el paquete completo (.\\inventario.ps1 paquete)", "Sistemas", "☐"],
 ], [500, 5600, 2538, 1000]));
 
 // 3
-c.push(SALTO());
 c.push(H1("3. Instalación de la aplicación en la VM"));
-c.push(P("Se hace una sola vez, como administrador de la VM, en este orden."));
-c.push(H2("3.1 Descargar la aplicación"));
-c.push(...CODIGO([
-  "git clone git@github.com:Thecold78/Inventario_Cooporativo.git D:\\Inventario_cooporativo",
-  "cd D:\\Inventario_cooporativo",
+c.push(P("Se hace una sola vez, como administrador de la VM, sin Internet."));
+c.push(H2("3.1 Ejecutar el instalador"));
+c.push(...N([
+  "Copiar el paquete completo (`Inventario_<versión>_completo.zip`) a la VM y descomprimirlo, por ejemplo en `C:\\Temp\\Inventario`.",
+  "Clic derecho en **INSTALAR.cmd → Ejecutar como administrador**.",
+  "Responder: carpeta de la aplicación (por defecto `D:\\Inventario_cooporativo`), cuenta gMSA, nombre del sitio y certificado (el instalador lista los del equipo para elegir).",
 ]));
-c.push(H2("3.2 La aplicación como servicio"));
-c.push(P("Registra una tarea que arranca la aplicación con la gMSA al prender el servidor y la reinicia si se cae. Instala los paquetes de Python y da permisos a la gMSA sobre la carpeta."));
-c.push(...CODIGO([".\\servidor\\instalar_servicio.ps1 -Cuenta 'VITAL\\svc-inventario$'"]));
-c.push(P("Debe responder \"Aplicación corriendo\". Si no, revisar `servidor\\app.log`."));
-c.push(H2("3.3 Publicación en IIS"));
-c.push(P("Antes, instalar URL Rewrite 2.1 y Application Request Routing 3.0. Después:"));
-c.push(...CODIGO([
-  ".\\servidor\\instalar_iis.ps1 -Nombre inventario.vital.com.ar -Certificado <huella del certificado>",
+c.push(H2("3.2 Qué hace el instalador"));
+c.push(P("En este orden, salteando lo que ya esté instalado (se puede volver a ejecutar sin problema):"));
+c.push(...N([
+  "Instala **Python 3.13** para todos los usuarios.",
+  "Activa los roles de **IIS** (con autenticación de Windows) y el **módulo de AD** para PowerShell.",
+  "Instala **URL Rewrite 2.1** y **Application Request Routing 3.0**.",
+  "Instala **VMware PowerCLI**.",
+  "Copia la **aplicación** y crea `config.json` y `recolectores.json` a partir de los ejemplos.",
+  "Verifica que la **gMSA** se pueda usar en el servidor (si no, se detiene y explica qué pedir).",
+  "Deja la aplicación como **servicio** con la gMSA (arranca con el servidor y se reinicia si se cae).",
+  "Publica el **sitio https** en IIS con autenticación de Windows.",
+  "Registra la **tarea diaria de recolección** (06:30).",
 ]));
-c.push(P("El script instala los roles de IIS, habilita ARR como proxy, crea el sitio con HTTPS, apaga el acceso anónimo y deja sólo la autenticación de Windows. Por defecto IIS deja llegar a cualquier usuario autenticado del dominio y la aplicación decide el perfil o rechaza. Opcionalmente se puede restringir también en IIS con `-Grupos 'VITAL\\Sistemas'`."));
+c.push(P("Registro de la instalación: `servidor\\inventario_instalacion_*.log` dentro de la carpeta de la aplicación."));
 c.push(NOTA("Si el navegador pide usuario y contraseña, agregar el sitio a la zona \"Intranet local\" por GPO."));
+c.push(H2("3.3 Actualizar y volver atrás"));
+c.push(P("Para una versión nueva, en la PC: `.\\inventario.ps1 paquete actualizacion`; en la VM, con el zip copiado:"));
+c.push(...CODIGO([".\\servidor\\actualizar.ps1 -Paquete C:\\Temp\\Inventario_<versión>_actualizacion.zip"]));
+c.push(P("Detiene la aplicación, guarda una copia del código y de la base en `versiones`, copia el código nuevo **sin tocar** la base, raw, config.json, recolectores.json, las credenciales ni los registros, instala los paquetes de Python y verifica que la aplicación responda con la versión nueva. **Si no arranca, vuelve sola a la anterior.** Guarda las últimas 5 copias."));
+c.push(...CODIGO([
+  ".\\servidor\\volver_version.ps1                                 # lista las copias",
+  ".\\servidor\\volver_version.ps1 -Copia <nombre>                 # vuelve el código",
+  ".\\servidor\\volver_version.ps1 -Copia <nombre> -ConBase        # también la base",
+]));
 c.push(H2("3.4 Pasar los datos actuales (opcional)"));
 c.push(P("Para conservar acciones, registro de bajas, sucursales, soporte, estados declarados y logo: detener la aplicación en la VM (`Stop-ScheduledTask \"Inventario Cooporativo - aplicacion\"`), copiar la carpeta `DATABASE` de la PC a la VM y volver a iniciarla (`Start-ScheduledTask ...`)."));
 c.push(H2("3.5 Primer ingreso y accesos"));
@@ -283,6 +303,7 @@ c.push(...CODIGO([
 ]));
 
 c.push(H2("5.3 Tarea diaria"));
+c.push(P("La registra `INSTALAR.cmd`. Para volver a registrarla o cambiar la hora:"));
 c.push(...CODIGO([".\\recolectores\\instalar_tarea.ps1 -Cuenta 'VITAL\\svc-inventario$' -Hora 06:30"]));
 c.push(P("Todos los días corre los recolectores habilitados e importa. Cada fuente corre en un proceso aparte: si una falla, las demás siguen y la fallida conserva su archivo anterior."));
 
@@ -307,7 +328,7 @@ function ficha(titulo, filas, pasos, extra) {
 }
 ficha("6.1 Active Directory", [
   ["Qué se pide", "Nada nuevo: usa la gMSA de la tarea. Cualquier cuenta del dominio puede leer los objetos equipo."],
-  ["Requisito", "Módulo ActiveDirectory en la VM (RSAT-AD-PowerShell)."],
+  ["Requisito", "Módulo ActiveDirectory (lo activa el instalador)."],
   ["Qué trae", "Name, Description, OperatingSystem, OperatingSystemVersion, LastLogonDate, Enabled y OU (sin el CN), igual que el script manual."],
   ["Mejora", "La fecha sale siempre como dd/MM/aaaa HH:mm, sin depender del idioma de Windows."],
   ["Para qué la usa la app", "Pertenencia al dominio, OU, cuentas inactivas (más de 90 días) y versión exacta de Windows para el soporte."],
@@ -315,7 +336,7 @@ ficha("6.1 Active Directory", [
 ], ["Dejar `\"habilitado\": true` en la sección ad.", "Probar: `.\\recolectores\\ad.ps1 -Prueba` → \"AD: N equipos\".", "Comparar N con la cantidad del archivo manual."]);
 ficha("6.2 vCenter", [
   ["Qué se pide", "Usuario de servicio (por ejemplo svc-inventario@vsphere.local o uno de AD dedicado) con rol Read-only en la raíz de vCenter, propagado. Contraseña que no venza o con fecha de cambio anotada."],
-  ["Requisito", "VMware PowerCLI en la VM. Si vCenter usa certificado interno, instalar su CA en la VM."],
+  ["Requisito", "VMware PowerCLI (lo instala el paquete). Si vCenter usa certificado interno, instalar su CA en la VM."],
   ["Qué trae", "Las columnas de la pestaña vInfo de RVTools que usa la app: VM, Powerstate, Template, SRM Placeholder, DNS Name, IP, PowerOn, Creation date, Heartbeat, SMBIOS UUID, sistema operativo, Annotation, Datacenter, Cluster, Host, Folder y los atributos Ambiente, Función y Job BKP."],
   ["Para qué la usa la app", "Qué es virtual, si está encendida (a las apagadas no se les exige controles), cruce con SentinelOne por UUID y con Veeam por nombre."],
 ], ["Completar servidor en la sección vcenter.", "Cargar la credencial: `.\\inventario.ps1 secreto vcenter`.", "Probar: `.\\recolectores\\vcenter.ps1 -Prueba` y comparar la cantidad de VMs.", "Habilitar."]);
@@ -350,8 +371,8 @@ c.push(SALTO());
 c.push(H1("7. Operación y solución de problemas"));
 c.push(TABLA(["Tarea / síntoma", "Qué hacer"], [
   ["Dar acceso a un colega", "Un Administrador: Configuración → Accesos, o agregar a la persona a un grupo de AD que ya tenga acceso (hasta 10 minutos)."],
-  ["Actualizar la aplicación", "`.\\inventario.ps1 actualizar` y reiniciar: Stop-ScheduledTask / Start-ScheduledTask \"Inventario Cooporativo - aplicacion\"."],
-  ["Volver a una versión anterior", "`.\\inventario.ps1 restaurar <commit>` y reiniciar."],
+  ["Actualizar la aplicación", "PC: `.\\inventario.ps1 paquete actualizacion`. VM: `.\\servidor\\actualizar.ps1 -Paquete <zip>` (vuelve sola si falla)."],
+  ["Volver a una versión anterior", "`.\\servidor\\volver_version.ps1` (lista) y `-Copia <nombre>`."],
   ["La página no abre", "Revisar que corra la tarea \"Inventario Cooporativo - aplicacion\" y el archivo servidor\\app.log."],
   ["\"Sin acceso\" para una persona", "Configuración → Accesos → Probar un usuario: muestra por qué. Cargar el grupo o el usuario."],
   ["Una fuente no se actualiza", "Ver recolectores\\registro: línea ERROR de esa fuente (credencial vencida, consola caída, red). Probar con -Prueba."],
