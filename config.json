@@ -52,5 +52,6 @@
     "usuarios_gestion": [],
     "minutos_cache": 10,
     "_ayuda": "Sólo para el servidor (en la PC no se usa). administradores_respaldo: grupos/usuarios de AD que SIEMPRE son Administrador (sólo se cambian acá, por quien administra el servidor). El resto de los accesos (Consulta, Gestión, Administrador) se maneja desde la app: Configuración → Accesos. grupo_gestion, grupo_consulta y usuarios_gestion quedan por compatibilidad. Ver docs/ACCESOS.md."
-  }
+  },
+  "nagios_solo_como_equipo": false
 }

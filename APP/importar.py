@@ -606,10 +606,13 @@ def reconstruir_equipos(con, cfg):
         anteriores.setdefault(vig, []).append(obs)
 
     orden = ["ad", "vcenter", "s1", "patch", "nagios", "veeam"]
+    solo_nagios_equipo = bool(cfg.get("nagios_solo_como_equipo", False))
     for clave, regs in por_clave.items():
         f = {}
         for r in regs:
             f.setdefault(r["fuente"], []).append(r)
+        if not solo_nagios_equipo and set(f) == {"nagios"}:
+            continue   # sólo en Nagios: AP, switches, impresoras… no son equipos del inventario (se ven como dato en Monitoreo)
         prim = lambda campo_, fuentes=orden: next((r[campo_] for fu in fuentes for r in f.get(fu, []) if r[campo_]), None)  # noqa
         nombre = prim("nombre")
         so = prim("so", ["ad", "s1", "patch", "vcenter"])
@@ -873,7 +876,7 @@ def recalcular(con, cfg=None):
 
 # Subir este número cuando cambie cómo se LEEN los archivos (no solo las reglas):
 # al iniciar, la app vuelve a importar raw sola para no quedarse con datos mal leídos.
-LECTURA = "2"   # 2: fechas con "a. m." / "p. m." (AD en español)
+LECTURA = "3"   # 2: fechas con "a. m." / "p. m." (AD en español) · 3: hosts sólo en Nagios dejan de ser equipos
 
 
 def hace_falta_releer(con):

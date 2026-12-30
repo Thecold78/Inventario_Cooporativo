@@ -19,6 +19,7 @@ import cruce
 import db
 import acciones as acc
 import backup as bkp
+import monitoreo as mon
 import bajas as baj
 import soporte as sop
 import sucursales as suc
@@ -590,6 +591,34 @@ def backup_csv(lista: str = "revisar"):
               "noexigidas": "backup_vms_no_servidores", "todas": "backup_todas"}.get(lista, "backup")
     return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename={nombre}_{datetime.now():%Y%m%d}.csv"})
+
+
+@app.get("/monitoreo", response_class=HTMLResponse)
+def ver_monitoreo(request: Request):
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        return render(request, "monitoreo.html", ctx(request, con, pagina="monitoreo", m=mon.resumen(con, cfg)))
+    finally:
+        con.close()
+
+
+@app.get("/monitoreo.csv")
+def monitoreo_csv(lista: str = "caidos"):
+    if lista not in mon.LISTAS:
+        lista = "caidos"
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        cab, datos = mon.lista_csv(con, cfg, lista)
+    finally:
+        con.close()
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";")
+    w.writerow(cab)
+    w.writerows(datos)
+    return StreamingResponse(iter(["\ufeff" + buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename=monitoreo_{lista}_{datetime.now():%Y%m%d}.csv"})
 
 
 @app.get("/sucursales", response_class=HTMLResponse)

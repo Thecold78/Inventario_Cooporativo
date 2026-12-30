@@ -136,12 +136,13 @@ def desglose_total(con, cfg):
     """Desglose del total de equipos únicos: por situación y por cantidad de aplicaciones en que aparece."""
     total = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0]
     n = dict(con.execute(f"SELECT {GRUPO_SQL}, COUNT(*) FROM equipos GROUP BY 1").fetchall())
-    grupos = [{"id": g, "titulo": t, "desc": d, "n": n.get(g, 0)} for g, t, d in GRUPOS_TOTAL]
+    grupos = [{"id": g, "titulo": t, "desc": d, "n": n.get(g, 0)} for g, t, d in GRUPOS_TOTAL if g != "red" or n.get(g, 0)]
     por_cant = [{"apps": a, "n": c} for a, c in con.execute(
         "SELECT cant_fuentes, COUNT(*) FROM equipos GROUP BY cant_fuentes ORDER BY cant_fuentes")]
     suma_apps = sum(x["apps"] * x["n"] for x in por_cant)
     apps = por_aplicacion(con)
-    return {"total": total, "grupos": grupos, "por_cant": por_cant, "suma_apps": suma_apps,
+    solo_nagios = next((a["fuera"] for a in apps if a["fuente"] == "nagios"), 0)
+    return {"total": total, "grupos": grupos, "por_cant": por_cant, "suma_apps": suma_apps, "solo_nagios": solo_nagios,
             "repetidos": suma_apps - total, "apps": apps,
             "filas": sum(a["registros"] for a in apps), "dias": cfg.get("dias_parque_activo", 90)}
 
@@ -208,9 +209,11 @@ def por_aplicacion(con):
     tot = con.execute("SELECT COUNT(*) FROM equipos").fetchone()[0] or 1
     out = []
     for k, (nombre, rol) in db.FUENTES.items():
-        n = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente=?", (k,)).fetchone()[0]
+        # equipos del inventario que están en esta bajada (los hosts que sólo están en Nagios no son equipos)
+        n = con.execute("SELECT COUNT(DISTINCT r.clave) FROM registros r JOIN equipos e ON e.clave=r.clave WHERE r.fuente=?", (k,)).fetchone()[0]
+        fuera = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente=? AND clave NOT IN (SELECT clave FROM equipos)", (k,)).fetchone()[0]
         r = con.execute("SELECT COUNT(*) FROM registros WHERE fuente=?", (k,)).fetchone()[0]
-        out.append({"fuente": k, "nombre": nombre, "rol": rol, "equipos": n, "registros": r, "pct": 100 * n / tot})
+        out.append({"fuente": k, "nombre": nombre, "rol": rol, "equipos": n, "fuera": fuera, "registros": r, "pct": 100 * n / tot})
     mx = max((o["equipos"] for o in out), default=1) or 1
     for o in out:
         o["ancho"] = 100 * o["equipos"] / mx

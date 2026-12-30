@@ -30,7 +30,7 @@
     <p class="nota">Cuántas aplicaciones tiene cada equipo:
       {% for c in desg.por_cant %}<b>{{ c.n }}</b> en {{ c.apps }}{{ ' aplicación' if c.apps == 1 else ' aplicaciones' }}{{ ' · ' if not loop.last }}{% endfor %}.
       Por ejemplo, un equipo que está en AD, SentinelOne y Patch Manager suma 3 en la suma de arriba y 1 en el total.
-      {% if desg.filas != desg.suma_apps %}Las filas de los archivos son {{ "{:,}".format(desg.filas).replace(",", ".") }}: la diferencia son registros repetidos dentro de una misma bajada (por ejemplo, Nagios repite un host por cada alerta).{% endif %}
+      {% if desg.solo_nagios %}Nagios trae además <b>{{ desg.solo_nagios }}</b> hosts que no son equipos del inventario (access points, switches, impresoras…): no se cuentan acá y se informan en <a href="/monitoreo">Monitoreo</a>.{% endif %}
       El detalle de qué combinaciones hay está en <a href="/cruce">Cruce</a>.</p>
   </div>
   <div>
@@ -70,7 +70,7 @@
     <p class="nota">Equipos únicos que aparecen en cada bajada.</p>
     {% for a in apps %}
     <div class="app-fila" data-tip="{{ a.nombre }}: {{ a.equipos }} equipos ({{ '%.0f'|format(a.pct) }}% del total) · {{ a.registros }} registros">
-      <div>{{ a.nombre }}<small>{{ a.rol }}</small></div>
+      <div>{{ a.nombre }}<small>{{ a.rol }}{% if a.fuera %} · <a href="/monitoreo" data-tip="Hosts que sólo están en esta bajada (access points, switches, impresoras…): no son equipos del inventario y no se cuentan acá.">+{{ a.fuera }} hosts que no son equipos</a>{% endif %}</small></div>
       <div class="app-barra"><span style="width:{{ a.ancho }}%"></span></div>
       <div class="n">{{ a.equipos }}</div>
     </div>

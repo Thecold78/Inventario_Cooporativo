@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titulo %}Monitoreo{% endblock %}
+{% block contenido %}
+{% macro srv(f) -%}
+<td style="white-space:nowrap">{% if f.ok %}<span data-tip="Servicios OK">{{ f.ok }} ok</span>{% endif %}{% if f.warn %} · <span class="ambar" data-tip="Warning">{{ f.warn }} warn</span>{% endif %}{% if f.unk %} · <span data-tip="Unknown">{{ f.unk }} unk</span>{% endif %}{% if f.crit %} · <span class="rojo" data-tip="Críticos">{{ f.crit }} crit</span>{% endif %}{% if not (f.ok or f.warn or f.unk or f.crit) %}—{% endif %}</td>
+{%- endmacro %}
+{% macro tabla(filas, id, csv, vacio, con_srv=true) %}
+{% if filas %}
+<div class="tabla-wrap" style="max-height:460px"><table>
+<tr><th>Equipo</th>{% if con_srv %}<th>Nagios</th><th>Sitio</th><th>Servicios</th>{% endif %}<th>Sistema operativo</th><th>Sucursal</th><th>VM</th></tr>
+{% for f in filas %}<tr>
+<td><a href="/equipo/{{ f.clave|urlencode }}"><b>{{ f.clave }}</b></a></td>
+{% if con_srv %}<td>{% if f.nagios %}<span class="chip nag {{ 'ok' if f.nagios == 'UP' else ('falta' if f.nagios == 'DOWN' else ('prob' if f.nagios == 'UNREACH' else 'na')) }}">{{ 'No está' if f.nagios == 'Falta' else f.nagios }}</span>{% endif %}</td>
+<td style="font-size:12.5px">{{ f.sitio or '—' }}</td>
+{{ srv(f) }}{% endif %}
+<td style="font-size:12.5px">{{ f.so or '—' }}</td>
+<td style="font-size:12.5px">{{ f.sucursal or '—' }}</td>
+<td style="font-size:12.5px">{% if f.vm_nombre %}{{ f.vm_estado or '' }}{% else %}física / no está en vCenter{% endif %}</td>
+</tr>{% endfor %}
+</table></div>
+{% else %}<p class="nota">{{ vacio }}</p>{% endif %}
+{% endmacro %}
+
+<div class="cab"><div><h1>Monitoreo</h1><div class="sub">Qué servidores vigila Nagios y en qué estado están. Se monitorean <b>servidores</b>: las estaciones no se monitorean (si alguna aparece, se muestra aparte) y los demás hosts de Nagios (access points, switches, impresoras…) quedan fuera de esta pantalla.</div></div></div>
+{% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos. Importá las bajadas desde <a href="/importar">Importar</a>.</div>{% else %}
+
+<div class="kpis">
+  <a class="kpi" href="#todos" onclick="document.getElementById('todos').open=true"><div class="et">Monitoreados<span class="info" data-tip="Servidores encendidos que figuran en Nagios, sobre los que deberían estarlo (sin contar los excluidos).">i</span></div><div class="v">{{ m.monitoreados }}</div><div class="d">{% if m.pct is not none %}{{ m.pct }}% de {{ m.a_monitorear }}{% endif %}</div></a>
+  <a class="kpi" href="#caidos"><div class="et">DOWN<span class="info" data-tip="Nagios informa el servidor caído (no responde).">i</span></div><div class="v" style="color:var(--crit)">{{ m.down }}</div><div class="d">servidores caídos</div></a>
+  <a class="kpi" href="#caidos"><div class="et">UNREACH<span class="info" data-tip="Nagios no lo puede alcanzar: suele caerse algo de la red que está en el medio.">i</span></div><div class="v" style="color:var(--adv)">{{ m.unreach }}</div><div class="d">inalcanzables</div></a>
+  <a class="kpi" href="#criticos"><div class="et">UP con críticos<span class="info" data-tip="El servidor responde, pero tiene uno o más servicios en estado crítico (disco, memoria, servicio de Windows…).">i</span></div><div class="v" style="color:var(--adv)">{{ m.criticos|length }}</div><div class="d">con servicios críticos</div></a>
+  <a class="kpi" href="#sin"><div class="et">Sin monitoreo<span class="info" data-tip="Servidores encendidos que no figuran en Nagios: si se caen, nadie se entera. Es el mismo número que el hallazgo.">i</span></div><div class="v" style="color:var(--crit)">{{ m.sin_monitoreo|length }}</div><div class="d">servidores encendidos</div></a>
+  <a class="kpi" href="#estaciones" onclick="document.getElementById('estaciones').open=true"><div class="et">Estaciones en Nagios<span class="info" data-tip="Las estaciones no se monitorean. Si aparece alguna en Nagios, revisá si corresponde.">i</span></div><div class="v">{{ m.estaciones|length }}</div><div class="d">no deberían estar</div></a>
+</div>
+
+<div class="cab" style="margin:22px 0 10px"><h2 id="caidos" style="margin:0">Servidores caídos ({{ m.caidos|length }})</h2>
+<a class="btn sec" href="/monitoreo.csv?lista=caidos">Exportar (CSV)</a></div>
+<p class="nota">Encendidos según vCenter (o físicos) que Nagios informa DOWN o UNREACH.</p>
+{{ tabla(m.caidos, 'caidos', 'caidos', 'Ningún servidor caído.') }}
+
+<div class="cab" style="margin:22px 0 10px"><h2 id="sin" style="margin:0">Servidores sin monitoreo ({{ m.sin_monitoreo|length }})</h2>
+<a class="btn sec" href="/monitoreo.csv?lista=sin_monitoreo">Exportar (CSV)</a></div>
+<p class="nota">Servidores encendidos que no están en Nagios. Para sacar uno de esta lista a propósito, declaralo en <a href="/excepciones">Estados declarados</a> como excluido de monitoreo.</p>
+{{ tabla(m.sin_monitoreo, 'sin', 'sin_monitoreo', 'Todos los servidores encendidos están en Nagios.', false) }}
+
+<div class="cab" style="margin:22px 0 10px"><h2 id="criticos" style="margin:0">UP con servicios críticos ({{ m.criticos|length }})</h2>
+<a class="btn sec" href="/monitoreo.csv?lista=criticos">Exportar (CSV)</a></div>
+<p class="nota">Responden, pero tienen algún servicio en crítico. El detalle de cada servicio está en la consola de Nagios.</p>
+{{ tabla(m.criticos, 'criticos', 'criticos', 'Ningún servidor con servicios críticos.') }}
+
+<details class="tarjeta" id="estaciones" style="margin-top:22px"><summary><b>Estaciones en monitoreo ({{ m.estaciones|length }})</b> <span class="nota">— no se monitorean estaciones: revisá si corresponde</span></summary>
+<p style="text-align:right"><a class="btn sec" href="/monitoreo.csv?lista=estaciones">Exportar (CSV)</a></p>
+{{ tabla(m.estaciones, 'estaciones', 'estaciones', 'Ninguna estación en Nagios.') }}</details>
+
+<details class="tarjeta" id="apagadas" style="margin-top:12px"><summary><b>VMs apagadas que siguen en monitoreo ({{ m.apagadas|length }})</b> <span class="nota">— normalmente figuran DOWN; si la baja es definitiva, hay que sacarlas de Nagios</span></summary>
+<p style="text-align:right"><a class="btn sec" href="/monitoreo.csv?lista=apagadas">Exportar (CSV)</a></p>
+{{ tabla(m.apagadas, 'apagadas', 'apagadas', 'Ninguna.') }}</details>
+
+<details class="tarjeta" id="excluidos" style="margin-top:12px"><summary><b>Excluidos de monitoreo ({{ m.excluidos|length }})</b> <span class="nota">— declarados en Estados declarados</span></summary>
+{{ tabla(m.excluidos, 'excluidos', 'excluidos', 'Ninguno.', false) }}</details>
+
+<details class="tarjeta" id="todos" style="margin-top:12px"><summary><b>Todos los servidores monitoreados ({{ m.monitoreados }})</b>{% if m.sitios %} <span class="nota">— por sitio: {% for s in m.sitios %}{{ s.sitio }} {{ s.up + s.down + s.unreach }}{{ ' · ' if not loop.last }}{% endfor %}</span>{% endif %}</summary>
+<p style="text-align:right"><a class="btn sec" href="/monitoreo.csv?lista=todos">Exportar (CSV)</a></p>
+{{ tabla(m.up + m.caidos, 'todos', 'todos', 'Ninguno.') }}</details>
+
+{% if m.solo_nagios %}<p class="nota" style="margin-top:18px">Nagios trae además <b>{{ m.solo_nagios }}</b> hosts que no coinciden con ningún equipo del inventario (access points, switches, impresoras, UPS…). No se analizan en esta pantalla ni se cuentan como equipos.</p>{% endif %}
+{% endif %}
+{% endblock %}

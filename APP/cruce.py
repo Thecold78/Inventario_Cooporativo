@@ -80,11 +80,15 @@ def analizar(con, ejemplos=8):
     for k, e in eqs.items():
         if _IP.match(k):
             por_ip[k].add(k)
+    for r in con.execute("SELECT DISTINCT clave FROM registros WHERE fuente='nagios'"):
+        if r["clave"] not in eqs and _IP.match(r["clave"]):   # host de Nagios cargado por IP que no es equipo
+            por_ip[r["clave"]].add(r["clave"])
     cand_ip = []
     for ip, claves in por_ip.items():
         claves = sorted(claves)
         if 2 <= len(claves) <= 4 and any(eqs[c]["cant_fuentes"] < 3 for c in claves if c in eqs):
-            cand_ip.append({"ip": ip, "equipos": [(c, [nombres[f] for f in FUENTES_EQ if eqs.get(c, {}).get(f"en_{f}")]) for c in claves]})
+            cand_ip.append({"ip": ip, "equipos": [(c, [nombres[f] for f in FUENTES_EQ if eqs.get(c, {}).get(f"en_{f}")] if c in eqs else ["Nagios"])
+                                                  for c in claves]})
     compartidas = sum(1 for c in por_ip.values() if len(c) > 4)
 
     # 4) nombres parecidos (difieren en un sufijo corto o en separadores)
@@ -95,7 +99,9 @@ def analizar(con, ejemplos=8):
     cand_nombre = [{"raiz": r, "equipos": [(c, [nombres[f] for f in FUENTES_EQ if eqs[c][f"en_{f}"]]) for c in sorted(cs)]}
                    for r, cs in por_raiz.items() if len(cs) > 1 and r]
 
-    return {"total": len(eqs), "combinaciones": combinaciones, "solo": solo,
+    solo_nagios = con.execute("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente='nagios' "
+                              "AND clave NOT IN (SELECT clave FROM equipos)").fetchone()[0]
+    return {"total": len(eqs), "combinaciones": combinaciones, "solo": solo, "solo_nagios": solo_nagios,
             "cand_ip": sorted(cand_ip, key=lambda x: x["ip"]), "ips_compartidas": compartidas,
             "cand_nombre": sorted(cand_nombre, key=lambda x: x["raiz"])}
 

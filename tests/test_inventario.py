@@ -98,7 +98,9 @@ for app in ("Active Directory", "vCenter", "SentinelOne", "Patch Manager", "Nagi
 
 con = db.conectar()
 q = lambda sql: con.execute(sql).fetchone()[0]  # noqa
-check(q("SELECT COUNT(*) FROM equipos") == 277, "277 equipos consolidados")
+check(q("SELECT COUNT(*) FROM equipos") == 274, "274 equipos consolidados (los 3 hosts que sólo están en Nagios no son equipos)")
+check(q("SELECT COUNT(*) FROM equipos WHERE clave IN ('SWCORE01','SWCORE02','FWDEMO01')") == 0, "switches y firewalls de Nagios no son equipos")
+check(q("SELECT COUNT(DISTINCT clave) FROM registros WHERE fuente='nagios' AND clave NOT IN (SELECT clave FROM equipos)") == 3, "pero sus registros de Nagios se conservan")
 check(q("SELECT COUNT(*) FROM registros WHERE fuente='vcenter' AND nombre='PLANTILLA_W2022'") == 0, "excluye plantillas")
 check(q("SELECT clave FROM registros WHERE nombre='srvdemo12-nuevo'") == "SRVDEMO12", "SentinelOne se une por UUID")
 check(q("SELECT clave FROM registros WHERE fuente='nagios' AND nombre LIKE 'srvdemo01.%'") == "SRVDEMO01", "Nagios FQDN")
@@ -115,8 +117,7 @@ check(q("SELECT parque FROM equipos WHERE clave='DEMO00009X-OLD'") == 0, "el obs
 check(q("SELECT obsoleto FROM equipos WHERE clave='SRVDEMO01'") == 0, "las VMs no se agrupan por serie")
 check(q("SELECT faltantes FROM equipos WHERE clave='DEMO00020X-F'") is None, "al obsoleto no se le exigen controles")
 check(views.listar_equipos(con, db.cargar_config(), h="sin-edr", q="DEMO00020X-F")[0] == 0, "el obsoleto no figura como sin EDR")
-check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 4, "4 fuera de inventario (los de otro dominio no cuentan)")
-check(q("SELECT categoria FROM equipos WHERE clave='SWCORE01'") == "Sin clasificar", "switch sin clasificar")
+check(q("SELECT COUNT(*) FROM equipos WHERE fuera_inventario=1") == 1, "1 fuera de inventario (los de otro dominio y los hosts de red de Nagios no cuentan)")
 check(q("SELECT categoria FROM equipos WHERE clave='FISDEMO1'") == "Servidor", "servidor físico")
 check(q("SELECT backup FROM equipos WHERE clave='FISDEMO1'") == "No evaluado", "backup no se evalúa en físicos")
 check(q("SELECT vm_estado FROM equipos WHERE clave='SRVDEMO02_OLD'") == "Apagada", "la copia de VM es un equipo aparte, apagada")
@@ -236,7 +237,7 @@ check(q("SELECT en_dominio FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURA
 check(q("SELECT fuera_inventario FROM equipos WHERE clave='FACDEMO01'") == 0, "FACTURACION no es fuera de inventario")
 check(q("SELECT parque FROM equipos WHERE clave='FACDEMO01'") == 1 and not any(c in (q("SELECT faltantes FROM equipos WHERE clave='FACDEMO01'") or "") for c in ("EDR", "Parches")), "FACTURACION en parque, cubierto con S1 + Patch")
 check(q("SELECT dominio FROM equipos WHERE clave='PC-INVITADO-01'") == "WORKGROUP", "workgroup")
-check(q("SELECT parque FROM equipos WHERE clave='SWCORE01'") == 0, "red fuera del parque")
+check(con.execute("SELECT 1 FROM equipos WHERE clave='SWCORE01'").fetchone() is None, "red fuera del parque (no es equipo)")
 check(q("SELECT so_familia FROM equipos WHERE clave='SRVDEMO05'") == "Linux Red Hat", "familia Linux")
 check(q("SELECT so_familia FROM equipos WHERE clave='FISDEMO1'") == "Windows Server 2016", "familia Windows Server")
 k, fuera_por, por_so, lic = views.parque(con, cfg)
@@ -302,8 +303,8 @@ for l_ in contratos.listar(con):
 
 # 4b) análisis de cruce
 a = cruce.analizar(con)
-check(sum(c["n"] for c in a["combinaciones"]) == 277, "combinaciones suman el total")
-check(any(s["fuente"] == "nagios" and s["n"] == 3 for s in a["solo"]), "3 equipos sólo en Nagios (red)")
+check(sum(c["n"] for c in a["combinaciones"]) == 274, "combinaciones suman el total")
+check(not any(s["fuente"] == "nagios" for s in a["solo"]) and a["solo_nagios"] == 3, "los 3 hosts sólo en Nagios se informan aparte, no como equipos")
 check(any(c["raiz"] == "DEMO00009X" for c in a["cand_nombre"]), "nombre parecido DEMO00009X-U / -OLD")
 check(any(c["ip"] == "10.10.0.19" for c in a["cand_ip"]), "misma IP con dos nombres")
 txt = "\n".join(cruce.resumen_texto(con))
@@ -975,6 +976,43 @@ try:
           "modo local sin cambios: sin usuario, con botón cerrar y configuración completa")
 except (ImportError, RuntimeError):
     print("AVISO: se omiten las pruebas por HTTP (pantallas, modo servidor, bajas). Para correrlas: python -m pip install httpx2")
+con.close()
+
+# Monitoreo (0.32.0): sólo servidores; estaciones aparte; hosts que sólo están en Nagios no son equipos
+import monitoreo
+con = db.conectar()
+_cfgm = db.cargar_config()
+_m = monitoreo.resumen(con, _cfgm)
+_hm = {h["id"]: h["n"] for h in views.hallazgos(con, _cfgm)} if hasattr(views, "hallazgos") else {}
+check(len(_m["sin_monitoreo"]) == con.execute("SELECT COUNT(*) FROM equipos WHERE " + views.where_hallazgo(
+      "srv-sin-alerta", [h for h in views.hallazgos_def(_cfgm) if h[0] == "srv-sin-alerta"][0][4])).fetchone()[0],
+      "monitoreo: 'sin monitoreo' coincide con el hallazgo")
+check(all(f["categoria"] == "Servidor" for f in _m["caidos"] + _m["up"] + _m["sin_monitoreo"]), "monitoreo: sólo servidores en las listas principales")
+check(all(f["categoria"] == "Estación" for f in _m["estaciones"]), "monitoreo: las estaciones van aparte")
+check(_m["monitoreados"] == len(_m["up"]) + len(_m["caidos"]) and _m["down"] + _m["unreach"] == len(_m["caidos"]), "monitoreo: cuentas consistentes")
+check(all(f["crit"] > 0 and f["alerta"] == "OK" for f in _m["criticos"]), "monitoreo: UP con críticos")
+check(_m["solo_nagios"] == 3 and not any(f["clave"].startswith(("SWCORE", "FWDEMO")) for f in _m["up"] + _m["caidos"] + _m["estaciones"]),
+      "monitoreo: los switches/firewalls de Nagios no se listan, sólo se cuentan")
+_s01 = [f for f in _m["up"] + _m["caidos"] if f["clave"] == "SRVDEMO01"]
+check(_s01 and _s01[0]["crit"] == 2 and _s01[0]["ok"] >= 5 and _s01[0]["sitio"] == "Local site demo", "monitoreo: servicios y sitio del host")
+_cab, _dat = monitoreo.lista_csv(con, _cfgm, "todos")
+check(_cab[0] == "equipo" and len(_dat) == _m["monitoreados"], "monitoreo: CSV de todos")
+_apps = {a["fuente"]: a for a in views.por_aplicacion(con)}
+check(_apps["nagios"]["fuera"] == 3 and _apps["nagios"]["equipos"] == con.execute("SELECT COUNT(*) FROM equipos WHERE en_nagios=1").fetchone()[0],
+      "resumen: Nagios cuenta sólo equipos del inventario y aparte los hosts que no son equipos")
+try:
+    from fastapi.testclient import TestClient
+    import main as _main
+    _c = TestClient(_main.app)
+    _r = _c.get("/monitoreo")
+    check(_r.status_code == 200 and "Servidores sin monitoreo" in _r.text and "SWCORE01" not in _r.text, "monitoreo: pantalla")
+    check('href="/monitoreo"' in _c.get("/").text, "monitoreo: está en el menú y en el resumen")
+    for _l in monitoreo.LISTAS:
+        _rc = _c.get(f"/monitoreo.csv?lista={_l}")
+        check(_rc.status_code == 200 and _rc.text.startswith("\ufeffequipo;"), f"monitoreo: CSV {_l}")
+    check("SWCORE01" not in _c.get("/equipos").text, "equipos: no lista los hosts que sólo están en Nagios")
+except (ImportError, RuntimeError):
+    pass
 con.close()
 
 print(f"OK: {ok} pruebas pasaron (versión {db.VERSION})")

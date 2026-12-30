@@ -15,6 +15,7 @@
 <h3 style="font-size:13px;margin:12px 0 6px">{{ s.app }} · {{ s.n }} </h3>
 <table>{% for g in s.segmentos %}<tr><td style="width:44%">{{ g.seg }}</td><td class="num" style="width:12%">{{ g.n }}</td><td><small style="color:var(--tx3)">{% for e in g.ejemplos %}<a href="/equipo/{{ e|urlencode }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}</small></td></tr>{% endfor %}</table>
 {% endfor %}
+{% if a.solo_nagios %}<p class="nota" style="margin-top:12px">Nagios trae además <b>{{ a.solo_nagios }}</b> hosts que no coinciden con ningún equipo (access points, switches, impresoras…). No son equipos del inventario y no se cuentan acá.</p>{% endif %}
 </div></div>
 <div class="grilla g2" style="margin-top:16px">
 <div class="tarjeta"><h2>Misma IP, distinto nombre · {{ a.cand_ip|length }}</h2>
