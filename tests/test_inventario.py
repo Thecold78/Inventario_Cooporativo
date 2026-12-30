@@ -1049,6 +1049,16 @@ try:
     check((_marca.carpeta() / "tema.json").exists(), "tema: quitar el logo no borra el tema")
     _rh = _c.get("/hallazgos").text
     check(_rh.count('class="tema-hall"') == len(_tm) and "SentinelOne sin contacto, equipo sin uso" in _rh and "(todos)" not in _rh, "hallazgos: pantalla por tema")
+    # licencias contratadas en Configuración (0.33.2)
+    _pq = _c.get("/parque").text
+    check('id="lic-nueva"' not in _pq and 'href="/configuracion/licencias"' in _pq, "parque: sin editor, con enlace a Configuración")
+    _cl = _c.get("/configuracion/licencias").text
+    check('id="lic-nueva"' in _cl and "Licencias contratadas" in _cl and 'class="act">Licencias contratadas' in _cl, "configuración: pestaña de licencias contratadas")
+    _ra = _c.post("/licencias/agregar", data={"herramienta": "SentinelOne", "producto": "Prueba", "alcance": "Servidores", "contratadas": "5"}, follow_redirects=False)
+    check(_ra.headers.get("location") == "/configuracion/licencias?ok=agregada", "licencias: al guardar vuelve a Configuración")
+    _idp = con.execute("SELECT id FROM licencias WHERE producto='Prueba'").fetchone()
+    if _idp:
+        _c.post(f"/licencias/{_idp[0]}/borrar")
     _rs = _c.get("/equipos?q=swcore").text
     check("SWCORE01" in _rs and "no son equipos del inventario" in _rs and "Nagios" in _rs, "equipos: buscar un host de Nagios lo muestra aparte con su origen")
 except (ImportError, RuntimeError):

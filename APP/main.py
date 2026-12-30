@@ -390,6 +390,19 @@ def configuracion_apariencia(request: Request, ok: str = "", error: str = ""):
     return configuracion(request, ok=ok, error=error, pagina="apariencia")
 
 
+@app.get("/configuracion/licencias", response_class=HTMLResponse)
+def configuracion_licencias(request: Request, ok: str = ""):
+    """Licencias contratadas (las editan Gestión y Administrador: las rutas /licencias/* no son de /configuracion/)."""
+    cfg = db.cargar_config()
+    con = db.conectar()
+    try:
+        contr, _, _ = views.licencias_contratadas(con, cfg)
+        return render(request, "licencias_config.html", ctx(request, con, pagina="licencias", contr=contr, ok=ok,
+                                                             herramientas=contratos.HERRAMIENTAS, alcances=contratos.ALCANCES))
+    finally:
+        con.close()
+
+
 @app.get("/configuracion/redes", response_class=HTMLResponse)
 def configuracion_redes(request: Request, ok: List[str] = Query(default=[]), error: str = "", existe: str = ""):
     return ver_sucursales(request, ok=ok, error=error, existe=existe, vista="redes")
@@ -523,7 +536,7 @@ async def licencia_agregar(request: Request):
         contratos.agregar(con, f.get("herramienta"), f.get("producto"), f.get("alcance"), f.get("contratadas"), f.get("consola"))
     finally:
         con.close()
-    return RedirectResponse("/parque#contratadas", status_code=303)
+    return RedirectResponse("/configuracion/licencias?ok=agregada", status_code=303)
 
 
 @app.post("/licencias/{lic_id}/guardar")
@@ -535,7 +548,7 @@ async def licencia_guardar(request: Request, lic_id: int):
                              f.get("contratadas"), f.get("consola"))
     finally:
         con.close()
-    return RedirectResponse("/parque#contratadas", status_code=303)
+    return RedirectResponse("/configuracion/licencias?ok=guardada", status_code=303)
 
 
 @app.post("/licencias/{lic_id}/borrar")
@@ -545,7 +558,7 @@ async def licencia_borrar(request: Request, lic_id: int):
         contratos.borrar(con, lic_id)
     finally:
         con.close()
-    return RedirectResponse("/parque#contratadas", status_code=303)
+    return RedirectResponse("/configuracion/licencias?ok=borrada", status_code=303)
 
 
 @app.get("/parque", response_class=HTMLResponse)

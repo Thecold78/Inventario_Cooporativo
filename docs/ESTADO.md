@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.33.1 (30/12/2026)
+## Versión actual: 0.33.2 (30/12/2026)
+- 0.33.2: la carga de **licencias contratadas** pasa a **Configuración → Licencias contratadas** (pestaña nueva). Parque y licencias sólo muestra la comparación y un enlace a donde se modifican. Criterio: todo lo que se define o se modifica está en Configuración; las pantallas de Inventario sólo informan. La pueden editar Gestión y Administrador, como antes.
 - 0.33.1: en Hallazgos, la fila de temas queda fija arriba al bajar, para saltar de tema en cualquier momento.
 - 0.33.0: **Hallazgos agrupados por tema** (SentinelOne, Parches, Monitoreo, Backup, Sistemas operativos y soporte, Inventario y AD, Equipos en stock, Seguimiento), con accesos rápidos arriba y, dentro de cada tema, de más grave a menos grave. Los números no cambian. **"SentinelOne sin contacto o aislado" se divide en dos**: *equipo en uso* (Patch Manager o AD lo vieron en los últimos `dias_sin_contacto` días, es una VM encendida o está aislado: revisar el agente) y *equipo sin uso* (ninguna fuente muestra actividad: dar de baja en SentinelOne y liberar la licencia). El enlace "no reportan" de Parque y licencias sigue mostrando los dos juntos. Corregido: la gravedad "Info" se veía como un ícono de ayuda.
 - 0.32.6: la lista de **Equipos** muestra primero **todos los servidores** (con y sin brechas) y después las estaciones; dentro de cada grupo, los que tienen brechas primero. Antes los servidores completos quedaban al final, después de todas las estaciones con problemas (por ejemplo, al filtrar una sucursal no se veían los dos servidores juntos).

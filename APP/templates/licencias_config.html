@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Licencias contratadas{% endblock %}
+{% block contenido %}
+{% include "_config_tabs.html" %}
+<div class="cab"><div><h1>Licencias contratadas</h1><div class="sub">Lo que dice cada contrato. Con estos datos, <a href="/parque#contratadas">Parque y licencias</a> compara lo instalado contra lo contratado y avisa si nos pasamos o si no alcanza para el parque.</div></div></div>
+{% if ok %}<div class="toast-ok" id="toast-ok">✔ {{ {'agregada':'Línea agregada.','guardada':'Cambios guardados.','borrada':'Línea borrada.'}.get(ok, 'Guardado.') }} Ya se aplica en Parque y licencias.</div>{% endif %}
+<div class="tarjeta" id="contratadas">
+
+<p class="nota" style="margin-top:0">Una línea por producto del contrato. <b>Alcance</b>: a qué equipos aplica (Estaciones, Servidores o Todos). <b>En uso según la consola</b> es opcional: si lo cargás, se usa para saber si nos pasamos.</p>
+<table><tr><th>Herramienta</th><th>Producto (como figura en el contrato)</th><th>Alcance</th><th>Contratadas</th><th>En uso según la consola</th><th></th></tr>
+{% for f in contr if f.id %}<tr>
+<td><select name="herramienta" form="lic-{{ f.id }}" class="campo">{% for h in herramientas %}<option {{ 'selected' if h == f.herr }}>{{ h }}</option>{% endfor %}</select></td>
+<td><input name="producto" form="lic-{{ f.id }}" value="{{ f.producto or '' }}" class="campo" style="width:290px"></td>
+<td><select name="alcance" form="lic-{{ f.id }}" class="campo">{% for a in alcances %}<option {{ 'selected' if a == f.tipo }}>{{ a }}</option>{% endfor %}</select></td>
+<td><input name="contratadas" form="lic-{{ f.id }}" value="{{ f.contratadas or '' }}" inputmode="numeric" class="campo" style="width:90px"></td>
+<td><input name="consola" form="lic-{{ f.id }}" value="{{ f.consola if f.consola is not none else '' }}" inputmode="numeric" class="campo" style="width:90px"></td>
+<td style="white-space:nowrap"><form id="lic-{{ f.id }}" method="post" action="/licencias/{{ f.id }}/guardar" style="display:inline"><button class="btn sec">Guardar</button></form>
+<form method="post" action="/licencias/{{ f.id }}/borrar" style="display:inline" onsubmit="return confirm('¿Borrar la línea {{ f.producto or f.herr }}?')"><button class="btn sec">Borrar</button></form></td></tr>{% endfor %}
+<tr class="solo-gestion">
+<td><select name="herramienta" form="lic-nueva" class="campo">{% for h in herramientas %}<option>{{ h }}</option>{% endfor %}</select></td>
+<td><input name="producto" form="lic-nueva" placeholder="Control Protection Platform (Per Workstation)" class="campo" style="width:290px"></td>
+<td><select name="alcance" form="lic-nueva" class="campo">{% for a in alcances %}<option>{{ a }}</option>{% endfor %}</select></td>
+<td><input name="contratadas" form="lic-nueva" placeholder="1000" inputmode="numeric" class="campo" style="width:90px"></td>
+<td><input name="consola" form="lic-nueva" placeholder="opcional" inputmode="numeric" class="campo" style="width:90px"></td>
+<td><form id="lic-nueva" method="post" action="/licencias/agregar"><button class="btn">Agregar</button></form></td></tr>
+</table>
+</div>
+{% endblock %}

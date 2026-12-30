@@ -12,7 +12,7 @@
 {% if not hay_datos %}<div class="tarjeta vacio">Todavía no hay datos importados.</div>{% else %}
 {% include "_licencias.html" %}
 <div class="tarjeta" id="contratadas" style="margin-bottom:16px"><h2>Licencias: instaladas vs contratadas</h2>
-<p class="nota"><b>Agentes instalados</b> es lo que consume licencia, reporte o no. Aparte se muestra cuántos reportaron en los últimos {{ contr[0].dias if contr else 30 }} días. Si los instalados superan lo contratado, nos pasamos. Lo contratado se carga a mano y se guarda sólo en esta PC.</p>
+<p class="nota"><b>Agentes instalados</b> es lo que consume licencia, reporte o no. Aparte se muestra cuántos reportaron en los últimos {{ contr[0].dias if contr else 30 }} días. Si los instalados superan lo contratado, nos pasamos. Lo contratado se carga en <a href="/configuracion/licencias">Configuración → Licencias contratadas</a>.</p>
 <table><tr><th>Producto</th><th>Alcance</th><th class="num">Contratadas</th>
 <th class="num">Agentes instalados<span class="info" data-tip="Agentes en la bajada (sin los desinstalados). Incluye repetidos e inactivos: todos ocupan licencia en la consola.">i</span></th>
 <th class="num">Reportan</th><th class="num">No reportan</th><th>Ocupación</th>
@@ -29,25 +29,7 @@
 <td class="num"><a href="/equipos?parq=1&cat={{ 'Servidor' if f.tipo == 'Servidores' else ('Estación' if f.tipo == 'Estaciones' else '') }}">{{ f.necesarias }}</a>{% if f.linux %}<br><small style="color:var(--tx3)">+{{ f.linux }} Linux</small>{% endif %}</td>
 <td><span class="chip {{ f.clase }}">{{ {'ok':'✔','prob':'!','falta':'✘','na':'–'}[f.clase] }} {{ f.estado }}</span>{% if f.recuperables %}<br><small style="color:var(--tx3)">{{ f.recuperables }} recuperables</small>{% endif %}</td>
 </tr>{% endfor %}</table>
-<details style="margin-top:12px" {{ 'open' if not contr|selectattr('id')|list }}><summary style="cursor:pointer;color:var(--acento)">Cargar o modificar licencias contratadas</summary>
-<p class="nota" style="margin-top:8px">Una línea por producto del contrato. <b>Alcance</b>: a qué equipos aplica (Estaciones, Servidores o Todos). <b>En uso según la consola</b> es opcional: si lo cargás, se usa para saber si nos pasamos.</p>
-<table><tr><th>Herramienta</th><th>Producto (como figura en el contrato)</th><th>Alcance</th><th>Contratadas</th><th>En uso según la consola</th><th></th></tr>
-{% for f in contr if f.id %}<tr>
-<td><select name="herramienta" form="lic-{{ f.id }}" class="campo">{% for h in herramientas %}<option {{ 'selected' if h == f.herr }}>{{ h }}</option>{% endfor %}</select></td>
-<td><input name="producto" form="lic-{{ f.id }}" value="{{ f.producto or '' }}" class="campo" style="width:290px"></td>
-<td><select name="alcance" form="lic-{{ f.id }}" class="campo">{% for a in alcances %}<option {{ 'selected' if a == f.tipo }}>{{ a }}</option>{% endfor %}</select></td>
-<td><input name="contratadas" form="lic-{{ f.id }}" value="{{ f.contratadas or '' }}" inputmode="numeric" class="campo" style="width:90px"></td>
-<td><input name="consola" form="lic-{{ f.id }}" value="{{ f.consola if f.consola is not none else '' }}" inputmode="numeric" class="campo" style="width:90px"></td>
-<td style="white-space:nowrap"><form id="lic-{{ f.id }}" method="post" action="/licencias/{{ f.id }}/guardar" style="display:inline"><button class="btn sec">Guardar</button></form>
-<form method="post" action="/licencias/{{ f.id }}/borrar" style="display:inline" onsubmit="return confirm('¿Borrar la línea {{ f.producto or f.herr }}?')"><button class="btn sec">Borrar</button></form></td></tr>{% endfor %}
-<tr class="solo-gestion">
-<td><select name="herramienta" form="lic-nueva" class="campo">{% for h in herramientas %}<option>{{ h }}</option>{% endfor %}</select></td>
-<td><input name="producto" form="lic-nueva" placeholder="Control Protection Platform (Per Workstation)" class="campo" style="width:290px"></td>
-<td><select name="alcance" form="lic-nueva" class="campo">{% for a in alcances %}<option>{{ a }}</option>{% endfor %}</select></td>
-<td><input name="contratadas" form="lic-nueva" placeholder="1000" inputmode="numeric" class="campo" style="width:90px"></td>
-<td><input name="consola" form="lic-nueva" placeholder="opcional" inputmode="numeric" class="campo" style="width:90px"></td>
-<td><form id="lic-nueva" method="post" action="/licencias/agregar"><button class="btn">Agregar</button></form></td></tr>
-</table></details>
+<p class="nota" style="margin:12px 0 0">{% if not contr|selectattr('id')|list %}<b>Todavía no hay licencias contratadas cargadas.</b> {% endif %}Las licencias contratadas se cargan y modifican en <a href="/configuracion/licencias">Configuración → Licencias contratadas</a>.</p>
 </div>
 <div class="tarjeta" style="margin-bottom:16px"><h2>¿Cómo se llega a estos números?</h2>
 <p class="nota">Paso a paso, desde las filas de cada bajada hasta las licencias en uso. Por eso la consola de cada herramienta muestra un número distinto al de este reporte.</p>
