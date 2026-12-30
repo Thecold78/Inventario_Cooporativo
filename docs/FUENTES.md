@@ -72,6 +72,7 @@ abrir el reporte, elegir **Period** y exportar a Excel. No hace falta el de Micr
 ### Nagios / Checkmk
 - Columnas: `host`, `host_state`, `sitealias`, `num_services_ok/warn/crit/unknown/pending`.
 - Firma: host + host_state. Una fila por alerta: la app agrupa por host.
+- Alcance (desde 0.32.0): se monitorean **servidores**; las estaciones no (si aparecen, se listan aparte en Monitoreo para revisar). Los hosts que sólo están en Nagios (access points, switches, impresoras…) **no son equipos**: no entran en Equipos/Resumen/Parque/Cruce, sólo se informa cuántos son. Opción `nagios_solo_como_equipo` en config.json para volver al comportamiento anterior.
 
 ### Veeam ONE – Protected VMs
 - Hojas con secciones Protected / Unprotected y filas `Status:`, `Location:`, `Unprotected Time:`; columnas `VM Name`, `Job Name`, `Protection Type`, `Latest Restore Point`, `Available Restore Points`.
