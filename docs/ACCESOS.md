@@ -8,8 +8,8 @@ un perfil. En la PC (modo local) no hay usuarios: quien abre la app puede todo.
 | Perfil | Qué puede hacer |
 |---|---|
 | **Consulta** | Ver todas las pantallas y exportar CSV. |
-| **Gestión** | Además: registrar acciones, bajas y estados declarados; editar sucursales, soporte de sistemas y licencias; importar. |
-| **Administrador** | Además: manejar la **Configuración** (accesos y logo). |
+| **Gestión** | Además: registrar acciones, bajas y estados declarados; importar. |
+| **Administrador** | Además: modificar todo lo de **Configuración**: accesos, apariencia (logo y tema), soporte de SO, licencias contratadas, redes y sucursales. |
 
 El control se aplica en **todas las rutas** de la app, no sólo en la pantalla: aunque alguien intente enviar un cambio
 que su perfil no permite, se rechaza. El **responsable** de todo lo que se registra es siempre el usuario que entró.

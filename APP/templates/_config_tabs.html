@@ -5,3 +5,4 @@
   <a href="{{ url }}" class="{{ 'act' if pagina == clave }}">{{ txt }}</a>
   {% endfor %}
 </div>
+{% if perfil != 'administrador' %}<div class="tarjeta" style="margin-bottom:14px;padding:10px 14px;border-left:3px solid var(--adv)">Sólo lectura: lo que está en Configuración lo modifica el perfil <b>Administrador</b>.</div>{% endif %}

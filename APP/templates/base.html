@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/static/estilo.css?v={{ VERSION }}">
 {% if marca %}<link rel="icon" href="/marca/logo?v={{ marca.version }}">{% endif %}
 </head>
-<body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}{{ ' no-admin' if perfil != 'administrador' }}">
+<body class="{{ 'solo-consulta' if perfil == 'consulta' or (perfil != 'administrador' and pagina in ('configuracion', 'apariencia', 'soporte', 'licencias', 'redes')) }}{{ ' servidor' if modo_servidor }}{{ ' no-admin' if perfil != 'administrador' }}">
 <aside class="lado">
   {% if marca %}
   <div class="marca con-logo"><div class="logo-img{{ ' fondo-claro' if marca.fondo_claro }}"><img src="/marca/logo?v={{ marca.version }}" alt="Logo"></div><div><b>Inventario Cooporativo</b><small>Cobertura de equipos</small></div></div>

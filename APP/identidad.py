@@ -7,7 +7,7 @@ a la app quién es en la cabecera X-Inventario-Usuario (la regla de IIS la pisa 
 inventarla). La app decide el perfil:
 
   Consulta       ve todas las pantallas y exporta.
-  Gestión        además registra acciones, bajas y estados, edita sucursales, soporte y licencias, e importa.
+  Gestión        además registra acciones, bajas y estados declarados, e importa.
   Administrador  además maneja la Configuración: quién accede (Accesos) y el logo.
 
 Quién tiene cada perfil:

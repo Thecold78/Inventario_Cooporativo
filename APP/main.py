@@ -65,6 +65,11 @@ _PAGINA_ACCESO = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><
 <div class="tarjeta" style="max-width:520px"><h2>{titulo}</h2><p>{texto}</p></div></body></html>"""
 
 
+# Escrituras que corresponden a Configuración: sólo Administrador (0.33.3)
+RUTAS_CONFIGURACION = ("/configuracion/", "/licencias/", "/sucursales/", "/soporte/")
+PAGINAS_CONFIGURACION = ("configuracion", "apariencia", "soporte", "licencias", "redes")
+
+
 @app.middleware("http")
 async def control_de_acceso(request: Request, call_next):
     """Modo servidor: identifica al usuario (cabecera que pone IIS) y aplica su perfil a TODAS las rutas.
@@ -89,9 +94,10 @@ async def control_de_acceso(request: Request, call_next):
     if request.url.path == "/apagar":
         return PlainTextResponse("En el servidor la aplicación no se puede cerrar desde el navegador.", status_code=403)
     if request.method not in ("GET", "HEAD"):
-        if request.url.path.startswith("/configuracion/") and pf != "administrador":
+        if request.url.path.startswith(RUTAS_CONFIGURACION) and pf != "administrador":
             return HTMLResponse(_PAGINA_ACCESO.format(titulo="Sólo administradores",
-                                texto="La configuración (accesos y logo) la cambia el perfil Administrador."), status_code=403)
+                                texto="Todo lo que está en Configuración (accesos, apariencia, soporte de SO, licencias contratadas, "
+                                      "redes y sucursales) lo modifica el perfil Administrador."), status_code=403)
         if pf == "consulta":
             return HTMLResponse(_PAGINA_ACCESO.format(titulo="Perfil de consulta",
                                 texto="Tu perfil permite ver y exportar. Para registrar o modificar datos hace falta el perfil de Gestión."), status_code=403)

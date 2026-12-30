@@ -915,6 +915,18 @@ try:
         check(cli.post("/configuracion/accesos/guardar", data={"tipo": "usuario", "nombre": "gestor", "perfil": "administrador"}, headers=H("gestor")).status_code == 403,
               "servidor: Gestión no puede darse más permisos")
         check(cli.post("/configuracion/logo", json={"datos": "eA=="}, headers=H("gestor")).status_code == 403, "servidor: Gestión no cambia el logo")
+        # 0.33.3: todo lo de Configuración lo modifica sólo el Administrador
+        for _ruta, _datos in (("/licencias/agregar", {"herramienta": "SentinelOne", "producto": "X", "alcance": "Todos", "contratadas": "1"}),
+                              ("/soporte/guardar", {"so": "Windows 11"}), ("/sucursales/guardar", {"red": "10.99.0.0/24", "sucursal": "X"}),
+                              ("/sucursales/quitar", {"red": "10.99.0.0/24"}), ("/configuracion/tema", {"tema": "oscuro"})):
+            check(cli.post(_ruta, data=_datos, headers=H("gestor"), follow_redirects=False).status_code == 403, f"servidor: Gestión no modifica {_ruta}")
+        _r = cli.get("/configuracion/licencias", headers=H("gestor"))
+        check(_r.status_code == 200 and "solo-consulta" in cuerpo(_r) and "Sólo lectura" in _r.text, "servidor: Gestión ve Configuración en sólo lectura")
+        check("solo-consulta" not in cuerpo(cli.get("/acciones", headers=H("gestor"))), "servidor: fuera de Configuración, Gestión sigue editando")
+        _r = cli.post("/licencias/agregar", data={"herramienta": "SentinelOne", "producto": "AdminPrueba", "alcance": "Todos", "contratadas": "1"},
+                      headers=H("admin1"), follow_redirects=False)
+        check(_r.status_code == 303, "servidor: el Administrador modifica licencias contratadas")
+        con.execute("DELETE FROM licencias WHERE producto='AdminPrueba'"); con.commit()
         _k = con.execute("SELECT clave FROM equipos LIMIT 1").fetchone()[0]
         _r = cli.post("/acciones/registrar", data={"clave": [_k], "tipo": "Otro", "detalle": "prueba servidor", "responsable": "otro nombre",
                                                    "volver": "/acciones"}, headers=H("gestor"), follow_redirects=False)
