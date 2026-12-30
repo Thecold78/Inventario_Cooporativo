@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.32.6 (30/12/2026)
+## Versión actual: 0.33.0 (30/12/2026) — Etapa 2 de la reorganización
+- 0.33.0: **Hallazgos agrupados por tema** (SentinelOne, Parches, Monitoreo, Backup, Sistemas operativos y soporte, Inventario y AD, Equipos en stock, Seguimiento), con accesos rápidos arriba y, dentro de cada tema, de más grave a menos grave. Los números no cambian. **"SentinelOne sin contacto o aislado" se divide en dos**: *equipo en uso* (Patch Manager o AD lo vieron en los últimos `dias_sin_contacto` días, es una VM encendida o está aislado: revisar el agente) y *equipo sin uso* (ninguna fuente muestra actividad: dar de baja en SentinelOne y liberar la licencia). El enlace "no reportan" de Parque y licencias sigue mostrando los dos juntos. Corregido: la gravedad "Info" se veía como un ícono de ayuda.
 - 0.32.6: la lista de **Equipos** muestra primero **todos los servidores** (con y sin brechas) y después las estaciones; dentro de cada grupo, los que tienen brechas primero. Antes los servidores completos quedaban al final, después de todas las estaciones con problemas (por ejemplo, al filtrar una sucursal no se veían los dos servidores juntos).
 - 0.32.5: **Configuración → Apariencia → Tema**: Automático (según Windows o el navegador de cada persona, como hasta ahora), Oscuro o Claro fijo para todos. Se guarda junto a la base (DATABASE\marca\tema.json), sobrevive a las actualizaciones y no se borra al quitar el logo. En modo servidor sólo lo cambia un administrador.
 - 0.32.4: en el Resumen, "Cobertura por control" separa Servidores, Estaciones y Linux con títulos más grandes, una marca de color por grupo y una línea sutil entre grupos; Linux queda atenuado por ser informativo.

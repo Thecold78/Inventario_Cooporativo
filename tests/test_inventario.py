@@ -1010,6 +1010,18 @@ check(views.listar_equipos(con, _cfgm, q="swcore")[0] == 0 and [x["clave"] for x
 _, _fo, _ = views.listar_equipos(con, _cfgm)
 _cats = [x["categoria"] for x in _fo]
 check(_cats.index("Estación") > max(i for i, c in enumerate(_cats) if c == "Servidor"), "equipos: servidores juntos antes que estaciones")
+# hallazgos por tema y SentinelOne en dos (0.33.0)
+_hl = views.hallazgos(con, _cfgm)
+_hn = {h["id"]: h["n"] for h in _hl}
+_tot = q("SELECT COUNT(*) FROM equipos WHERE " + views.where_hallazgo("edr-problema", [h for h in views.hallazgos_def(_cfgm) if h[0] == "edr-problema"][0][4]))
+check("edr-problema" not in _hn and _hn["edr-en-uso"] + _hn["edr-sin-uso"] == _tot, "S1 sin contacto: en uso + sin uso = total")
+check(views.listar_equipos(con, _cfgm, h="edr-problema")[0] == _tot, "el enlace de Parque (todos los S1 sin contacto) sigue funcionando")
+_tm = views.hallazgos_por_tema(_hl)
+check(sorted(h["id"] for x in _tm for h in x["lista"]) == sorted(_hn), "temas: cada hallazgo en un solo tema, ninguno perdido")
+check(_tm[0]["titulo"].startswith("SentinelOne") and [h["id"] for h in _tm[0]["lista"]][:1] == ["sin-edr"], "temas: SentinelOne primero, crítico arriba")
+for _x in _tm:
+    _sv = [views._SEV_ORDEN[h["sev"]] for h in _x["lista"]]
+    check(_sv == sorted(_sv), f"temas: {_x['titulo']} ordenado por gravedad")
 _apps = {a["fuente"]: a for a in views.por_aplicacion(con)}
 check(_apps["nagios"]["fuera"] == 3 and _apps["nagios"]["equipos"] == con.execute("SELECT COUNT(*) FROM equipos WHERE en_nagios=1").fetchone()[0],
       "resumen: Nagios cuenta sólo equipos del inventario y aparte los hosts que no son equipos")
@@ -1035,6 +1047,8 @@ try:
     check(_marca.tema() == "auto", "tema: valor inválido vuelve a automático")
     _marca.quitar()
     check((_marca.carpeta() / "tema.json").exists(), "tema: quitar el logo no borra el tema")
+    _rh = _c.get("/hallazgos").text
+    check(_rh.count('class="tema-hall"') == len(_tm) and "SentinelOne sin contacto, equipo sin uso" in _rh and "(todos)" not in _rh, "hallazgos: pantalla por tema")
     _rs = _c.get("/equipos?q=swcore").text
     check("SWCORE01" in _rs and "no son equipos del inventario" in _rs and "Nagios" in _rs, "equipos: buscar un host de Nagios lo muestra aparte con su origen")
 except (ImportError, RuntimeError):

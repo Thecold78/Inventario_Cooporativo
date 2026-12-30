@@ -36,10 +36,47 @@ def where_hallazgo(hid, where):
     return where if hid == "baja-sigue" else f"({where}) AND COALESCE(baja,0)=0"
 
 
+# "En uso": el equipo muestra actividad en otra fuente (Patch Manager o AD) o es una VM encendida, o está aislado a propósito
+EN_USO = ("COALESCE(edr,'')='Aislado' OR COALESCE(vm_estado,'')='Encendida' OR EXISTS (SELECT 1 FROM registros r WHERE r.clave=equipos.clave "
+          "AND r.fuente IN ('patch','ad') AND r.ultimo_contacto >= '{desde}')")
+
+# Hallazgos que existen para enlaces (por ejemplo desde Parque y licencias) pero no se listan en la pantalla Hallazgos
+OCULTOS = {"edr-problema"}
+
+# Pantalla Hallazgos agrupada por tema (0.33.0). Lo que no figure acá cae en el último tema.
+TEMAS = [
+    ("SentinelOne (EDR)", ["sin-edr", "edr-en-uso", "edr-sin-uso", "lic-recuperable-s1", "s1-no-compatible"]),
+    ("Parches (Patch Manager)", ["sin-parches", "parches-problema", "lic-recuperable-patch", "patch-no-compatible"]),
+    ("Monitoreo (Nagios)", ["srv-sin-alerta", "monitor-caido"]),
+    ("Backup (Veeam)", ["vm-sin-backup", "backup-problema", "vm-apagada-sin-backup"]),
+    ("Sistemas operativos y soporte", ["so-sin-soporte", "so-por-vencer", "so-sin-definir", "linux-no-contemplado"]),
+    ("Inventario y Active Directory", ["fuera-inventario", "reinstalados", "duplicados", "ad-deshabilitado-activo", "ad-inactivo", "vm-apagada", "sin-clasificar"]),
+    ("Equipos en stock (OU sin asignar)", ["sin-asignar-en-uso", "sin-asignar-agente", "sin-asignar"]),
+    ("Seguimiento", ["con-accion", "baja-sigue", "excluidos"]),
+]
+_SEV_ORDEN = {"critico": 0, "serio": 1, "advertencia": 2, "info": 3}
+
+
+def hallazgos_por_tema(hall):
+    por_id = {h["id"]: h for h in hall}
+    usados, out = set(), []
+    for titulo, ids in TEMAS:
+        items = [por_id[i] for i in ids if i in por_id]
+        usados.update(ids)
+        if titulo == TEMAS[-1][0]:
+            items += [h for h in hall if h["id"] not in usados]
+        if items:
+            items.sort(key=lambda h: (_SEV_ORDEN.get(h["sev"], 9), ids.index(h["id"]) if h["id"] in ids else 99))
+            out.append({"titulo": titulo, "lista": items, "con_equipos": sum(1 for h in items if h["n"]),
+                        "peor": min((h["sev"] for h in items if h["n"]), key=lambda s: _SEV_ORDEN.get(s, 9), default=None)})
+    return out
+
+
 def hallazgos_def(cfg):
     d, dad = cfg["dias_sin_contacto"], cfg["dias_ad_inactivo"]
     du = cfg.get("dias_uso_reciente", 7)
     desde_uso = (datetime.now() - timedelta(days=du)).strftime("%Y-%m-%d %H:%M")
+    desde_d = (datetime.now() - timedelta(days=d)).strftime("%Y-%m-%d %H:%M")
     usuarios = "categoria IN ('Servidor','Estación')"
     pr = " AND " + PRENDIDA + " AND COALESCE(obsoleto,0)=0"
     return [
@@ -55,7 +92,11 @@ def hallazgos_def(cfg):
          "backup IN ('Fallido','Desactualizado','Advertencia')"),
         ("monitor-caido", "Hosts caídos en Nagios", "Nagios los informa DOWN o inalcanzables.", "serio",
          "alerta IN ('Caído','Inalcanzable')" + pr),
-        ("edr-problema", "SentinelOne sin contacto o aislado", f"El agente no reporta hace más de {d} días o está aislado de la red.", "serio",
+        ("edr-en-uso", "SentinelOne sin contacto, equipo en uso", f"El agente no reporta hace más de {d} días (o está aislado), pero el equipo sigue vivo: Patch Manager o AD lo vieron en los últimos {d} días, o es una VM encendida. Revisar el agente.", "serio",
+         f"edr IN ('Sin contacto','Aislado')" + pr + f" AND ({EN_USO.format(desde=desde_d)})"),
+        ("edr-sin-uso", "SentinelOne sin contacto, equipo sin uso", f"El agente no reporta hace más de {d} días y ninguna otra fuente muestra actividad reciente: probablemente el equipo ya no existe. Darlo de baja en SentinelOne y liberar la licencia.", "advertencia",
+         f"edr IN ('Sin contacto','Aislado')" + pr + f" AND NOT ({EN_USO.format(desde=desde_d)})"),
+        ("edr-problema", "SentinelOne sin contacto o aislado (todos)", f"El agente no reporta hace más de {d} días o está aislado de la red.", "serio",
          "edr IN ('Sin contacto','Aislado')" + pr),
         ("sin-parches", "Equipos sin agente de parches", "Servidores y estaciones Windows del parque activo que no están en Patch Manager.", "serio",
          f"parches='Falta' AND {usuarios} AND parque=1" + pr),
@@ -109,6 +150,8 @@ def hallazgos_def(cfg):
 def hallazgos(con, cfg):
     out = []
     for hid, titulo, desc, sev, where in hallazgos_def(cfg):
+        if hid in OCULTOS:
+            continue
         where = where_hallazgo(hid, where)
         n = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {where}").fetchone()[0]
         out.append({"id": hid, "titulo": titulo, "desc": desc, "sev": sev, "n": n})
@@ -613,7 +656,7 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
     sql = " AND ".join(where)
     total = con.execute(f"SELECT COUNT(*) FROM equipos WHERE {sql}", args).fetchone()[0]
     # Orden por antigüedad de la conexión en los hallazgos de "sin contacto"
-    fuente_orden = {"edr-problema": "s1", "parches-problema": "patch", "ad-inactivo": "ad"}.get(h)
+    fuente_orden = {"edr-problema": "s1", "edr-en-uso": "s1", "edr-sin-uso": "s1", "parches-problema": "patch", "ad-inactivo": "ad"}.get(h)
     if h in ("sin-asignar-en-uso", "sin-asignar-agente", "sin-asignar"):   # los que se conectaron más recientemente primero
         orden = ("(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch')) IS NULL, "
                  "(SELECT MAX(r.ultimo_contacto) FROM registros r WHERE r.clave=equipos.clave AND r.fuente IN ('s1','patch')) DESC, clave")

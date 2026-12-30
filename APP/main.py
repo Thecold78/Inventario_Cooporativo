@@ -214,7 +214,7 @@ def hallazgos(request: Request):
     con = db.conectar()
     try:
         return render(request, "hallazgos.html", ctx(
-            request, con, pagina="hallazgos", hall=views.hallazgos(con, cfg)))
+            request, con, pagina="hallazgos", temas=views.hallazgos_por_tema(views.hallazgos(con, cfg))))
     finally:
         con.close()
 
