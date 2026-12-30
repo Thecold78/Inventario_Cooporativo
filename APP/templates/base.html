@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{% endblock %} · Inventario Cooporativo</title>
-<link rel="stylesheet" href="/static/estilo.css">
+<link rel="stylesheet" href="/static/estilo.css?v={{ VERSION }}">
 {% if marca %}<link rel="icon" href="/marca/logo?v={{ marca.version }}">{% endif %}
 </head>
 <body class="{{ 'solo-consulta' if perfil == 'consulta' }}{{ ' servidor' if modo_servidor }}{{ ' no-admin' if perfil != 'administrador' }}">
