@@ -368,12 +368,12 @@ nav .nav-sep{height:1px;background:rgba(255,255,255,.12);margin:12px 10px 8px}
 .tema-muestra.m-auto i:nth-child(1){background:linear-gradient(135deg,#f4f6f9 50%,#191919 50%);flex:1}.tema-muestra.m-auto i:nth-child(2),.tema-muestra.m-auto i:nth-child(3){display:none}
 
 /* Hallazgos por tema (0.33.0) */
-.temas-ind{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.temas-ind{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;position:sticky;top:0;z-index:5;background:var(--plano);padding:10px 0;border-bottom:1px solid var(--borde)}
 .temas-ind a{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--borde);border-radius:999px;background:var(--sup);color:var(--tx2);font-size:13px;text-decoration:none}
 .temas-ind a:hover{border-color:var(--acento);color:var(--tx)}
 .temas-ind a b{color:var(--tx)}
 .temas-ind .sev{width:8px;height:8px;border-radius:50%;display:inline-block}
-.tema-hall{padding:18px 0 6px;border-top:1px solid var(--borde);scroll-margin-top:12px}
+.tema-hall{padding:18px 0 6px;border-top:1px solid var(--borde);scroll-margin-top:110px}
 .tema-hall:first-of-type{border-top:none;padding-top:4px}
 .tema-hall h2{font-size:16px;margin:0 0 10px;display:flex;align-items:baseline;gap:10px}
 .tema-hall h2 small{font-size:12px;font-weight:500;color:var(--tx3)}
