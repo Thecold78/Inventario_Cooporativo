@@ -66,8 +66,14 @@ h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; }
 .kpi .d { font-size: 12px; color: var(--tx3); }
 
 /* Cobertura (barras 100 %) */
-.cob-cat { margin-bottom: 18px; }
-.cob-cat h3 { font-size: 13px; color: var(--tx2); font-weight: 600; margin: 4px 0 8px; text-transform: uppercase; letter-spacing: .4px; }
+.cob-cat { padding: 16px 0 8px; border-top: 1px solid var(--borde); }
+.cob-cat:first-of-type, .leyenda + .cob-cat { border-top: none; padding-top: 8px; }
+.cob-cat h3 { font-size: 15.5px; color: var(--tx); font-weight: 650; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+.cob-cat h3::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--acento, #257de0); }
+.cob-cat.cat-est h3::before { background: #00b894; }
+.cob-cat.cat-lnx h3::before { background: #6b84a8; }
+.cob-cat h3 small { font-size: 12px; font-weight: 500; color: var(--tx3); }
+.cob-cat.cat-lnx .cob-fila { opacity: .8; }
 .cob-fila { display: grid; grid-template-columns: 150px 1fr 54px; gap: 12px; align-items: center; margin-bottom: 9px; }
 .cob-fila .nom b { display: block; font-weight: 600; }
 .cob-fila .nom small { color: var(--tx3); font-size: 11.5px; }

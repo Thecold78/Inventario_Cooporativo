@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.32.3 (30/12/2026)
+## Versión actual: 0.32.4 (30/12/2026)
+- 0.32.4: en el Resumen, "Cobertura por control" separa Servidores, Estaciones y Linux con títulos más grandes, una marca de color por grupo y una línea sutil entre grupos; Linux queda atenuado por ser informativo.
 - 0.32.3: con logo cargado, el encabezado del menú queda centrado, el logo un poco más grande y el nombre "Inventario Cooporativo" en letra más grande.
 - 0.32.2: la hoja de estilos se pide con el número de versión, así el navegador no usa una copia vieja después de actualizar (se veían las pestañas de Configuración como texto suelto).
 - 0.32.1: el buscador de **Equipos** busca primero por **nombre, hostname, VM, IP y último usuario** (antes también miraba OU y sucursal, y por ejemplo "suc" traía todo lo de la OU Server_Sucursales). Sólo si ningún nombre coincide amplía a sistema operativo, OU y sucursal, y lo avisa. Además, si lo buscado coincide con hosts que **no son equipos del inventario** (hoy, los que sólo están en Nagios), se muestran en un recuadro aparte con la bajada donde están, su estado, sitio e IP.

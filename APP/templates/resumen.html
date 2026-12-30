@@ -49,7 +49,7 @@
     <p class="nota">Porcentaje de equipos cubiertos sobre los que deberían estarlo. EDR y parches: sólo Windows (Linux va aparte, appliances no aplica). El backup se evalúa sólo en VMs.</p>
     <div class="leyenda"><span><i class="s-ok"></i>✔ Cubierto</span><span><i class="s-prob"></i>! Con problema</span><span><i class="s-falta"></i>✘ Sin cobertura</span><span><i class="s-nc"></i>◌ No contemplado (Linux)</span></div>
     {% for c in cob %}
-    <div class="cob-cat"><h3>{{ {'Servidor':'Servidores','Estación':'Estaciones','Linux':'Linux · fuera del alcance actual (informativo)'}[c.categoria] }}</h3>
+    <div class="cob-cat cat-{{ {'Servidor':'srv','Estación':'est','Linux':'lnx'}[c.categoria] }}"><h3>{{ {'Servidor':'Servidores','Estación':'Estaciones','Linux':'Linux'}[c.categoria] }}{% if c.categoria == 'Linux' %}<small>fuera del alcance actual · informativo</small>{% endif %}</h3>
       {% for f in c.filas %}
       <div class="cob-fila">
         <div class="nom"><b>{{ f.control }}</b><small>{{ f.app }}</small></div>
