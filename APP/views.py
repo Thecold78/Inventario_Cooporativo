@@ -500,6 +500,40 @@ def opciones_filtros(con, cfg, f):
     return salida
 
 
+# Búsqueda: primero por identidad del equipo (nombre, hostname, VM, IP, usuario). Sólo si nada coincide se amplía
+# a sistema operativo, OU y sucursal (si no, "suc" traería todo lo que está en la OU Server_Sucursales).
+BUSQ_NOMBRE = "clave LIKE ? OR nombre LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ip LIKE ? OR ultimo_usuario LIKE ?"
+BUSQ_AMPLIA = "so LIKE ? OR ou LIKE ? OR (sucursal LIKE ? AND sucursal NOT IN ('Sin asignar','Sin IP'))"
+
+
+def modo_busqueda(con, q):
+    if not q:
+        return ""
+    hay = con.execute(f"SELECT 1 FROM equipos WHERE {BUSQ_NOMBRE} LIMIT 1", [f"%{q}%"] * BUSQ_NOMBRE.count("?")).fetchone()
+    return "nombre" if hay else "amplia"
+
+
+def fuera_del_inventario(con, q, limite=50):
+    """Hosts que coinciden con la búsqueda pero no son equipos (hoy: los que sólo están en Nagios)."""
+    if not q:
+        return []
+    out = {}
+    for r in con.execute("SELECT fuente, clave, nombre, ip, estado, grupo, detalle FROM registros "
+                         "WHERE clave NOT IN (SELECT clave FROM equipos) AND (clave LIKE ? OR nombre LIKE ? OR ip LIKE ?) "
+                         "ORDER BY clave", [f"%{q}%"] * 3):
+        d = out.setdefault(r["clave"], {"clave": r["clave"], "nombres": set(), "fuentes": [], "estado": "", "sitio": "", "ip": ""})
+        d["nombres"].add(r["nombre"] or r["clave"])
+        d["fuentes"].append(db.FUENTES.get(r["fuente"], (r["fuente"],))[0])
+        d["estado"] = d["estado"] or (r["estado"] or "")
+        d["sitio"] = d["sitio"] or (r["grupo"] or "")
+        d["ip"] = d["ip"] or (r["ip"] or "")
+    filas = list(out.values())[:limite]
+    for d in filas:
+        d["nombres"] = ", ".join(sorted(d["nombres"]))
+        d["fuentes"] = ", ".join(dict.fromkeys(d["fuentes"]))
+    return filas
+
+
 def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", parq="", sof="", lic="", que="", sog="", suc=""):
     where, args = ["1=1"], []
     cats, hs, faltas, doms, parqs, sucs = _lista(cat), _lista(h), _lista(falta), _lista(dom), _lista(parq), _lista(suc)
@@ -510,9 +544,12 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
         where.append("so_grupo=?")
         args.append(sog)
     if q:
-        where.append("(clave LIKE ? OR nombre LIKE ? OR ip LIKE ? OR so LIKE ? OR hostname LIKE ? OR vm_nombre LIKE ? OR ou LIKE ? OR ultimo_usuario LIKE ?"
-                     " OR (sucursal LIKE ? AND sucursal NOT IN ('Sin asignar','Sin IP')))")
-        args += [f"%{q}%"] * 9
+        if modo_busqueda(con, q) == "nombre":
+            where.append("(" + BUSQ_NOMBRE + ")")
+            args += [f"%{q}%"] * BUSQ_NOMBRE.count("?")
+        else:
+            where.append("(" + BUSQ_NOMBRE + " OR " + BUSQ_AMPLIA + ")")
+            args += [f"%{q}%"] * (BUSQ_NOMBRE.count("?") + BUSQ_AMPLIA.count("?"))
     if cats:
         where.append(f"categoria IN ({','.join('?' * len(cats))})")
         args += cats

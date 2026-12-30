@@ -997,6 +997,15 @@ _s01 = [f for f in _m["up"] + _m["caidos"] if f["clave"] == "SRVDEMO01"]
 check(_s01 and _s01[0]["crit"] == 2 and _s01[0]["ok"] >= 5 and _s01[0]["sitio"] == "Local site demo", "monitoreo: servicios y sitio del host")
 _cab, _dat = monitoreo.lista_csv(con, _cfgm, "todos")
 check(_cab[0] == "equipo" and len(_dat) == _m["monitoreados"], "monitoreo: CSV de todos")
+# búsqueda (0.32.1): primero por identidad; si nada coincide, se amplía a SO / OU / sucursal
+check(views.modo_busqueda(con, "SRVDEMO0") == "nombre" and views.modo_busqueda(con, "Sucursales") == "amplia", "búsqueda: modo según coincida el nombre")
+_tq, _fq, _ = views.listar_equipos(con, _cfgm, q="Sucursales")
+check(_tq >= 1 and all("Sucursales" in (x.get("ou") or "") or "Sucursales" in (x.get("sucursal") or "") for x in _fq), "búsqueda amplia por OU si ningún nombre coincide")
+_tn, _fn, _ = views.listar_equipos(con, _cfgm, q="LNX")
+check(_tn >= 1 and all("LNX" in x["clave"] or "LNX" in (x.get("hostname") or "").upper() or "LNX" in (x.get("vm_nombre") or "").upper() for x in _fn),
+      "búsqueda por nombre no trae coincidencias de OU")
+check(views.listar_equipos(con, _cfgm, q="swcore")[0] == 0 and [x["clave"] for x in views.fuera_del_inventario(con, "swcore")] == ["SWCORE01", "SWCORE02"],
+      "búsqueda: los hosts que sólo están en Nagios se encuentran aparte")
 _apps = {a["fuente"]: a for a in views.por_aplicacion(con)}
 check(_apps["nagios"]["fuera"] == 3 and _apps["nagios"]["equipos"] == con.execute("SELECT COUNT(*) FROM equipos WHERE en_nagios=1").fetchone()[0],
       "resumen: Nagios cuenta sólo equipos del inventario y aparte los hosts que no son equipos")
@@ -1011,6 +1020,8 @@ try:
         _rc = _c.get(f"/monitoreo.csv?lista={_l}")
         check(_rc.status_code == 200 and _rc.text.startswith("\ufeffequipo;"), f"monitoreo: CSV {_l}")
     check("SWCORE01" not in _c.get("/equipos").text, "equipos: no lista los hosts que sólo están en Nagios")
+    _rs = _c.get("/equipos?q=swcore").text
+    check("SWCORE01" in _rs and "no son equipos del inventario" in _rs and "Nagios" in _rs, "equipos: buscar un host de Nagios lo muestra aparte con su origen")
 except (ImportError, RuntimeError):
     pass
 con.close()

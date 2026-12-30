@@ -16,7 +16,7 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
 <div class="cab"><div><h1>Equipos</h1><div class="sub">{{ total }} equipo(s){% if total > filas|length %} · se muestran {{ filas|length }}{% endif %}</div></div>
 <a class="btn sec" href="/equipos.csv?{{ qs }}">Exportar esta vista (CSV)</a></div>
 <form class="filtros" method="get" id="form-filtros">
-  <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar nombre, IP, sistema, OU o usuario" style="min-width:280px">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Buscar nombre, hostname, VM, IP o usuario" data-tip="Busca primero por nombre, hostname, VM, IP y último usuario. Si nada coincide, busca también en sistema operativo, OU y sucursal." style="min-width:280px">
   {% for fl in filtros|default([]) %}
   <details class="multisel" data-filtro="{{ fl.nombre }}">
     <summary class="{{ 'activo' if fl.sel }}">{{ fl.titulo }}{% if fl.resumen %}: <b>{{ fl.resumen }}</b>{% endif %}</summary>
@@ -37,6 +37,12 @@ function marcarTodos(v){document.querySelectorAll('input.sel').forEach(c=>c.chec
   <button class="btn">Filtrar</button>
   {% if f.q or f.cat or f.h or f.falta or f.dom or f.parq or f.sof or f.lic or f.sog or f.suc %}<a href="/equipos" data-tip="Quitar todos los filtros">Limpiar</a>{% else %}<span style="color:var(--tx3)" data-tip="No hay filtros activos">Limpiar</span>{% endif %}
 </form>
+{% if f.q and busq == 'amplia' %}<div class="tarjeta" style="margin:10px 0;padding:10px 14px"><b>Ningún equipo se llama "{{ f.q }}".</b> Se muestran los que lo tienen en el sistema operativo, la OU o la sucursal.</div>{% endif %}
+{% if no_equipos %}<div class="tarjeta" style="margin:10px 0;padding:10px 14px">
+<b>{{ no_equipos|length }} host(s) con "{{ f.q }}" que no son equipos del inventario</b> <span class="nota">— no están en AD, vCenter, SentinelOne, Patch Manager ni Veeam; sólo en la bajada indicada.</span>
+<div class="tabla-wrap" style="max-height:260px;margin-top:8px"><table><tr><th>Host</th><th>Está en</th><th>Estado</th><th>Sitio</th><th>IP</th></tr>
+{% for n in no_equipos %}<tr><td><b>{{ n.clave }}</b>{% if n.nombres|upper != n.clave %}<br><small style="color:var(--tx3)">{{ n.nombres }}</small>{% endif %}</td><td>{{ n.fuentes }}</td><td>{% if n.estado %}<span class="chip nag {{ 'ok' if n.estado|upper == 'UP' else ('falta' if n.estado|upper == 'DOWN' else 'prob') }}">{{ n.estado|upper }}</span>{% endif %}</td><td style="font-size:12.5px">{{ n.sitio or '—' }}</td><td style="font-size:12.5px">{{ n.ip or '—' }}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
 {% if titulo_h %}<p><span class="filtro-activo">{{ 'Licencias' if f.lic else 'Hallazgo' }}: <b>{{ titulo_h }}</b> <a href="/equipos?{{ qs_sin_h|default('') }}" data-tip="Quitar este filtro">✕</a></span></p>{% endif %}
 {% macro celda(presente, estado, app, esperado=True) -%}
   {%- set c = clase(estado) if presente or estado not in ('Falta', None) else 'falta' -%}
