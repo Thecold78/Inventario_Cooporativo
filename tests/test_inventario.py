@@ -1020,6 +1020,17 @@ try:
         _rc = _c.get(f"/monitoreo.csv?lista={_l}")
         check(_rc.status_code == 200 and _rc.text.startswith("\ufeffequipo;"), f"monitoreo: CSV {_l}")
     check("SWCORE01" not in _c.get("/equipos").text, "equipos: no lista los hosts que sólo están en Nagios")
+    # tema (0.32.5)
+    import marca as _marca
+    check(_marca.tema() == "auto" and "data-tema" not in _c.get("/").text, "tema: automático por defecto")
+    _rt = _c.post("/configuracion/tema", data={"tema": "oscuro"}, follow_redirects=False)
+    check(_rt.status_code == 303 and _marca.tema() == "oscuro" and 'data-tema="oscuro"' in _c.get("/equipos").text, "tema: oscuro fijo en todas las pantallas")
+    _c.post("/configuracion/tema", data={"tema": "claro"})
+    check('data-tema="claro"' in _c.get("/configuracion/apariencia").text and "Tema guardado" in _c.get("/configuracion/apariencia?ok=tema").text, "tema: claro y aviso")
+    _c.post("/configuracion/tema", data={"tema": "cualquiera"})
+    check(_marca.tema() == "auto", "tema: valor inválido vuelve a automático")
+    _marca.quitar()
+    check((_marca.carpeta() / "tema.json").exists(), "tema: quitar el logo no borra el tema")
     _rs = _c.get("/equipos?q=swcore").text
     check("SWCORE01" in _rs and "no son equipos del inventario" in _rs and "Nagios" in _rs, "equipos: buscar un host de Nagios lo muestra aparte con su origen")
 except (ImportError, RuntimeError):

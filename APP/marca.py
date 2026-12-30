@@ -96,3 +96,26 @@ def meta():
         m = {"tipo": f.suffix[1:], "fondo_claro": False}
     m["version"] = int(f.stat().st_mtime)
     return m
+
+
+# Tema de colores (0.32.5): "auto" sigue al sistema de cada PC; "oscuro" o "claro" lo fija para todos.
+TEMAS = {"auto": "Automático (según Windows o el navegador de cada persona)", "oscuro": "Oscuro", "claro": "Claro"}
+
+
+def tema():
+    f = carpeta() / "tema.json"
+    try:
+        v = json.loads(f.read_text(encoding="utf-8")).get("tema")
+    except (OSError, ValueError):
+        v = None
+    return v if v in TEMAS else "auto"
+
+
+def guardar_tema(valor, responsable=None):
+    if valor not in TEMAS:
+        valor = "auto"
+    d = carpeta()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "tema.json").write_text(json.dumps({"tema": valor, "actualizado": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                             "responsable": (responsable or "").strip() or None}, ensure_ascii=False), encoding="utf-8")
+    return valor

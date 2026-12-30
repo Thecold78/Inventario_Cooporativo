@@ -2,7 +2,8 @@
 
 App web local (FastAPI + SQLite, puerto 8001) que consolida las bajadas de `D:\Inventario_cooporativo\raw` y muestra la cobertura de cada equipo.
 
-## Versión actual: 0.32.4 (30/12/2026)
+## Versión actual: 0.32.5 (30/12/2026)
+- 0.32.5: **Configuración → Apariencia → Tema**: Automático (según Windows o el navegador de cada persona, como hasta ahora), Oscuro o Claro fijo para todos. Se guarda junto a la base (DATABASE\marca\tema.json), sobrevive a las actualizaciones y no se borra al quitar el logo. En modo servidor sólo lo cambia un administrador.
 - 0.32.4: en el Resumen, "Cobertura por control" separa Servidores, Estaciones y Linux con títulos más grandes, una marca de color por grupo y una línea sutil entre grupos; Linux queda atenuado por ser informativo.
 - 0.32.3: con logo cargado, el encabezado del menú queda centrado, el logo un poco más grande y el nombre "Inventario Cooporativo" en letra más grande.
 - 0.32.2: la hoja de estilos se pide con el número de versión, así el navegador no usa una copia vieja después de actualizar (se veían las pestañas de Configuración como texto suelto).

@@ -5,6 +5,7 @@
 <div class="cab"><div><h1>{{ 'Accesos' if pagina == 'configuracion' else 'Apariencia' }}</h1><div class="sub">{% if pagina == 'configuracion' %}Quién puede entrar a la aplicación publicada en el servidor y qué puede hacer.{% else %}Personalización visual de la aplicación.{% endif %} Se guarda junto a la base de datos (carpeta DATABASE): no se pierde al actualizar y no se sube a GitHub.</div></div></div>
 {% if ok == 'guardado' %}<div class="toast-ok" id="toast-ok">✔ Logo guardado. Ya se ve en el menú de todas las pantallas.</div>
 {% elif ok == 'quitado' %}<div class="toast-ok" id="toast-ok">✔ Logo quitado: se volvió al ícono original.</div>
+{% elif ok == 'tema' %}<div class="toast-ok" id="toast-ok">✔ Tema guardado. Se aplica en todas las pantallas para todos.</div>
 {% elif ok == 'fondo' %}<div class="toast-ok" id="toast-ok">✔ Fondo del logo actualizado.</div>
 {% elif ok == 'acceso-agregado' %}<div class="toast-ok" id="toast-ok">✔ Acceso agregado. Vale desde el próximo pedido de esa persona.</div>
 {% elif ok == 'acceso-cambiado' %}<div class="toast-ok" id="toast-ok">✔ Perfil cambiado.</div>
@@ -74,6 +75,17 @@
 {% endif %}
 
 {% if pagina == 'apariencia' %}
+<div class="tarjeta" style="margin-bottom:16px">
+  <h2>Tema</h2>
+  <p class="nota">Colores de la aplicación. Con <b>Automático</b> cada persona la ve como tenga configurado Windows o su navegador; con <b>Oscuro</b> o <b>Claro</b> se ve igual para todos.</p>
+  <form method="post" action="/configuracion/tema" class="temas">
+    {% for v, txt in temas.items() %}
+    <label class="tema-op{{ ' act' if tema == v }}"><input type="radio" name="tema" value="{{ v }}" {{ 'checked' if tema == v }} onchange="this.form.submit()">
+      <span class="tema-muestra m-{{ v }}"><i></i><i></i><i></i></span><b>{{ 'Automático' if v == 'auto' else txt }}</b>{% if v == 'auto' %}<small>según Windows o el navegador</small>{% endif %}</label>
+    {% endfor %}
+    <noscript><button class="btn">Guardar</button></noscript>
+  </form>
+</div>
 <div class="tarjeta" style="margin-bottom:16px">
   <h2>Logo</h2>
   <p class="nota">Aparece arriba a la izquierda en el menú y en la pestaña del navegador. Formatos: <b>PNG</b> o <b>SVG</b> (mejor con fondo transparente), JPG o WEBP; hasta {{ max_kb }} KB. Se ve mejor un logo horizontal o cuadrado. Para cambiarlo, subí otro: reemplaza al anterior.</p>

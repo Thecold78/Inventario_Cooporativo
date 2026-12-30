@@ -53,6 +53,8 @@ def render(request, nombre, contexto):
     contexto.setdefault("usuario", getattr(request.state, "usuario", None))
     contexto.setdefault("perfil", getattr(request.state, "perfil", "administrador"))
     contexto.setdefault("marca", marca.meta())
+    contexto.setdefault("tema", marca.tema())
+    contexto.setdefault("temas", marca.TEMAS)
     if _NUEVO:
         return tpl.TemplateResponse(request, nombre, contexto)
     return tpl.TemplateResponse(nombre, contexto)
@@ -463,6 +465,13 @@ async def fondo_logo(request: Request):
     f = await leer_form(request)
     marca.guardar_fondo(f.get("fondo_claro") == "1", f.get("responsable"))
     return RedirectResponse("/configuracion/apariencia?ok=fondo", status_code=303)
+
+
+@app.post("/configuracion/tema")
+async def guardar_tema(request: Request):
+    f = await leer_form(request)
+    marca.guardar_tema(f.get("tema", "auto"), f.get("responsable"))
+    return RedirectResponse("/configuracion/apariencia?ok=tema", status_code=303)
 
 
 @app.post("/configuracion/logo/quitar")
