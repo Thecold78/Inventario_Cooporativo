@@ -604,7 +604,8 @@ def listar_equipos(con, cfg, q="", cat="", h="", falta="", limite=2000, dom="", 
             nombres = {"cubrir": "a cubrir", "hoy": "cubiertos hoy", "faltan": "sin licencia", "fuera": "licencias recuperables"}
             d = {i: f"{n} · {c}" for i, n, c, *_ in LICENCIAS}
             titulo_h = f"{d[lic]}: {nombres[que]}"
-    orden = "(faltantes IS NULL AND problemas IS NULL), CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, clave"
+    # servidores primero (juntos, con y sin brechas), después estaciones; dentro de cada grupo, con brechas primero
+    orden = "CASE categoria WHEN 'Servidor' THEN 0 WHEN 'Estación' THEN 1 ELSE 2 END, (faltantes IS NULL AND problemas IS NULL), clave"
     if h == "reinstalados":
         orden = "dias_sin_conexion DESC, clave"
     elif h == "vm-apagada":

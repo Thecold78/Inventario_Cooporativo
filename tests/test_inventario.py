@@ -1006,6 +1006,10 @@ check(_tn >= 1 and all("LNX" in x["clave"] or "LNX" in (x.get("hostname") or "")
       "búsqueda por nombre no trae coincidencias de OU")
 check(views.listar_equipos(con, _cfgm, q="swcore")[0] == 0 and [x["clave"] for x in views.fuera_del_inventario(con, "swcore")] == ["SWCORE01", "SWCORE02"],
       "búsqueda: los hosts que sólo están en Nagios se encuentran aparte")
+# orden (0.32.6): todos los servidores primero, con y sin brechas, después las estaciones
+_, _fo, _ = views.listar_equipos(con, _cfgm)
+_cats = [x["categoria"] for x in _fo]
+check(_cats.index("Estación") > max(i for i, c in enumerate(_cats) if c == "Servidor"), "equipos: servidores juntos antes que estaciones")
 _apps = {a["fuente"]: a for a in views.por_aplicacion(con)}
 check(_apps["nagios"]["fuera"] == 3 and _apps["nagios"]["equipos"] == con.execute("SELECT COUNT(*) FROM equipos WHERE en_nagios=1").fetchone()[0],
       "resumen: Nagios cuenta sólo equipos del inventario y aparte los hosts que no son equipos")
