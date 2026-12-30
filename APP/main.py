@@ -381,8 +381,18 @@ def historial_csv(q: str = ""):
                              headers={"Content-Disposition": "attachment; filename=historial_estados.csv"})
 
 
+@app.get("/configuracion/apariencia", response_class=HTMLResponse)
+def configuracion_apariencia(request: Request, ok: str = "", error: str = ""):
+    return configuracion(request, ok=ok, error=error, pagina="apariencia")
+
+
+@app.get("/configuracion/redes", response_class=HTMLResponse)
+def configuracion_redes(request: Request, ok: List[str] = Query(default=[]), error: str = "", existe: str = ""):
+    return ver_sucursales(request, ok=ok, error=error, existe=existe, vista="redes")
+
+
 @app.get("/configuracion", response_class=HTMLResponse)
-def configuracion(request: Request, ok: str = "", error: str = "", aviso: str = "", probar: str = ""):
+def configuracion(request: Request, ok: str = "", error: str = "", aviso: str = "", probar: str = "", pagina: str = "configuracion"):
     con = db.conectar()
     try:
         prueba = None
@@ -392,7 +402,7 @@ def configuracion(request: Request, ok: str = "", error: str = "", aviso: str = 
             prueba = {"usuario": probar.strip(), "perfil": pf, "motivo": motivo,
                       "grupos": sorted(identidad.grupos_de(probar.strip()))}
         return render(request, "configuracion.html", ctx(
-            request, con, pagina="configuracion", ok=ok, error=error, aviso=aviso, max_kb=marca.MAX_BYTES // 1024,
+            request, con, pagina=pagina if pagina in ("configuracion", "apariencia") else "configuracion", ok=ok, error=error, aviso=aviso, max_kb=marca.MAX_BYTES // 1024,
             accesos=identidad.listar(con), respaldo=identidad.respaldo(), hist_accesos=identidad.historial(con, 100),
             nombre_perfil=identidad.NOMBRE_PERFIL, prueba=prueba, probar=probar))
     finally:
@@ -450,14 +460,14 @@ async def subir_logo(request: Request):
 async def fondo_logo(request: Request):
     f = await leer_form(request)
     marca.guardar_fondo(f.get("fondo_claro") == "1", f.get("responsable"))
-    return RedirectResponse("/configuracion?ok=fondo", status_code=303)
+    return RedirectResponse("/configuracion/apariencia?ok=fondo", status_code=303)
 
 
 @app.post("/configuracion/logo/quitar")
 async def quitar_logo(request: Request):
     await leer_form(request)
     marca.quitar()
-    return RedirectResponse("/configuracion?ok=quitado", status_code=303)
+    return RedirectResponse("/configuracion/apariencia?ok=quitado", status_code=303)
 
 
 @app.get("/marca/logo")
@@ -583,11 +593,13 @@ def backup_csv(lista: str = "revisar"):
 
 
 @app.get("/sucursales", response_class=HTMLResponse)
-def ver_sucursales(request: Request, ok: List[str] = Query(default=[]), error: str = "", existe: str = ""):
+def ver_sucursales(request: Request, ok: List[str] = Query(default=[]), error: str = "", existe: str = "", vista: str = "reporte"):
     con = db.conectar()
     try:
         filas, total = views.resumen_sucursales(con, db.cargar_config())
-        return render(request, "sucursales.html", ctx(request, con, pagina="sucursales", resumen=filas, total=total,
+        vista = "redes" if vista == "redes" else "reporte"
+        return render(request, "sucursales.html", ctx(request, con, pagina="redes" if vista == "redes" else "sucursales", vista=vista,
+                                                      resumen=filas, total=total,
                                                       columnas=views.COLUMNAS_SUCURSAL, redes=suc.redes(con),
                                                       nombres=suc.nombres(con), guardados=ok, error=error, existe=existe))
     finally:
@@ -605,14 +617,14 @@ async def guardar_sucursal(request: Request):
             else:                            # edición de una red existente (sucursal o descripción)
                 red = suc.guardar(con, f.get("red", ""), f.get("sucursal", ""), f.get("nota", ""), f.get("responsable", ""))
         except suc.YaExiste as e:
-            return RedirectResponse("/sucursales?error=" + quote(e.red) + "&existe=" + quote(e.sucursal) + "#redes", status_code=303)
+            return RedirectResponse("/configuracion/redes?error=" + quote(e.red) + "&existe=" + quote(e.sucursal) + "#redes", status_code=303)
         except ValueError:
-            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")) + "#redes", status_code=303)
+            return RedirectResponse("/configuracion/redes?error=" + quote(f.get("red", "")) + "#redes", status_code=303)
         if f.get("recalcular", "1") == "1":
             imp.recalcular(con)
     finally:
         con.close()
-    return RedirectResponse("/sucursales?ok=" + quote(red) + "#redes", status_code=303)
+    return RedirectResponse("/configuracion/redes?ok=" + quote(red) + "#redes", status_code=303)
 
 
 @app.post("/sucursales/quitar")
@@ -623,11 +635,11 @@ async def quitar_red_sucursal(request: Request):
         try:
             red = suc.quitar(con, f.get("red", ""))
         except ValueError:
-            return RedirectResponse("/sucursales?error=" + quote(f.get("red", "")), status_code=303)
+            return RedirectResponse("/configuracion/redes?error=" + quote(f.get("red", "")), status_code=303)
         imp.recalcular(con)
     finally:
         con.close()
-    return RedirectResponse("/sucursales?ok=" + quote(f"{red} quitada") + "#redes", status_code=303)
+    return RedirectResponse("/configuracion/redes?ok=" + quote(f"{red} quitada") + "#redes", status_code=303)
 
 
 @app.post("/sucursales/renombrar")
@@ -640,7 +652,7 @@ async def renombrar_sucursal(request: Request):
             imp.recalcular(con)
     finally:
         con.close()
-    return RedirectResponse("/sucursales?ok=" + quote(f"{f.get('viejo', '')} → {f.get('nuevo', '')} ({n} red(es))"), status_code=303)
+    return RedirectResponse("/configuracion/redes?ok=" + quote(f"{f.get('viejo', '')} → {f.get('nuevo', '')} ({n} red(es))"), status_code=303)
 
 
 @app.get("/soporte", response_class=HTMLResponse)

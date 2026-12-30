@@ -1,0 +1,7 @@
+{# Pestañas de Configuración: todo lo que se define una vez y se ajusta de vez en cuando #}
+<div class="tabs-config">
+  {% for clave, url, txt in [('configuracion', '/configuracion', 'Accesos'), ('apariencia', '/configuracion/apariencia', 'Apariencia'),
+                             ('soporte', '/soporte', 'Soporte de SO'), ('redes', '/configuracion/redes', 'Redes y sucursales')] %}
+  <a href="{{ url }}" class="{{ 'act' if pagina == clave }}">{{ txt }}</a>
+  {% endfor %}
+</div>

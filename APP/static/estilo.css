@@ -326,3 +326,12 @@ body.no-admin .solo-admin{display:none !important}
 body:not(.servidor) .solo-local{display:block}
 .solo-noadmin{display:none}
 body.no-admin .solo-noadmin{display:inline}
+
+/* Menú agrupado y pestañas de Configuración (etapa 1 de la reorganización) */
+nav .nav-grupo{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--lado-tx);padding:14px 14px 4px;opacity:.55}
+nav .nav-grupo:first-child{padding-top:4px}
+nav .nav-sep{height:1px;background:rgba(255,255,255,.12);margin:12px 10px 8px}
+.tabs-config{display:flex;gap:4px;border-bottom:1px solid var(--borde);margin:0 0 16px;flex-wrap:wrap}
+.tabs-config a{padding:8px 14px;border-radius:8px 8px 0 0;color:var(--tx2);text-decoration:none;font-size:13.5px;border:1px solid transparent;border-bottom:none;margin-bottom:-1px}
+.tabs-config a:hover{color:var(--tx);background:var(--sup2)}
+.tabs-config a.act{color:var(--tx);font-weight:600;background:var(--sup);border-color:var(--borde)}

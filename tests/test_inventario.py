@@ -504,7 +504,8 @@ try:
     from fastapi.testclient import TestClient
     import main  # noqa: E402
     cli = TestClient(main.app)
-    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte", "/sucursales"):
+    for ruta in ("/importar", "/backup", "/", "/equipos", "/acciones", "/parque", "/hallazgos", "/cruce", "/excepciones", "/novedades", "/equipos.csv", "/acciones.csv", "/soporte", "/sucursales",
+                 "/configuracion", "/configuracion/apariencia", "/configuracion/redes"):
         check(cli.get(ruta).status_code == 200, f"la pantalla {ruta} abre")
 except (ImportError, RuntimeError) as _e:   # Starlette nuevo pide httpx2 para su cliente de pruebas
     print(f"AVISO: se omite la prueba de pantallas por HTTP (falta un paquete sólo de pruebas: {str(_e).splitlines()[0][:120]})")
@@ -674,7 +675,7 @@ try:
     _rsu = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo"}, follow_redirects=False)
     check(_rsu.status_code == 303 and "ok=" in _rsu.headers["location"] and Qs("SELECT COUNT(*) FROM equipos WHERE sucursal='Sucursal Demo'") == _r0["equipos"],
           "Mapa de sucursales: guardar desde la pantalla")
-    check(cli.post("/sucursales/guardar", data={"red": "no-es-red", "sucursal": "X"}, follow_redirects=False).headers["location"].startswith("/sucursales?error="),
+    check(cli.post("/sucursales/guardar", data={"red": "no-es-red", "sucursal": "X"}, follow_redirects=False).headers["location"].startswith("/configuracion/redes?error="),
           "Mapa de sucursales: red inválida avisa y no guarda")
     # renombrar: cambia todas las redes de esa sucursal
     sucursales.guardar(con, "10.0.0.0/8", "Sucursal Demo")
@@ -705,13 +706,17 @@ try:
     _rz = cli.post("/sucursales/guardar", data={"modo": "agregar", "red": "172.29.0.0/16", "sucursal": "Nueva"}, follow_redirects=False)
     check("ok=" in _rz.headers["location"] and Qs("SELECT sucursal FROM sucursales_red WHERE red='172.29.0.0/16'") == "Nueva", "agregar una red nueva funciona")
     sucursales.quitar(con, "172.29.0.0/16")
-    _ps = cli.get("/sucursales")
-    check(_ps.status_code == 200 and "Sucursal Demo" in _ps.text and "Equipos por sucursal" in _ps.text, "pantalla Mapa de sucursales")
+    _rep = cli.get("/sucursales")
+    check(_rep.status_code == 200 and "Sucursal Demo" in _rep.text and "Equipos por sucursal" in _rep.text and "editarSuc" not in _rep.text
+          and "/sucursales/guardar" not in _rep.text and "Configurar redes y sucursales" in _rep.text, "Sucursales: reporte sin edición, con enlace a la configuración")
+    _ps = cli.get("/configuracion/redes")
+    check(_ps.status_code == 200 and "Redes y sucursales" in _ps.text and 'class="tabs-config"' in _ps.text and "Equipos por sucursal" not in _ps.text,
+          "Configuración → Redes y sucursales: pestaña propia")
     check("Redes y rangos de Sucursal Demo (1)" in _ps.text and "Agregar a Sucursal Demo" in _ps.text, "editor de sucursal: lista sus redes y permite agregar")
     _rdsc = cli.post("/sucursales/guardar", data={"red": _r0["red"], "sucursal": "Sucursal Demo", "nota": "Piso 3, edificio B"}, follow_redirects=False)
     check(_rdsc.status_code == 303 and Qs(f"SELECT nota FROM sucursales_red WHERE red='{_r0['red']}'") == "Piso 3, edificio B"
           and Qs(f"SELECT sucursal FROM sucursales_red WHERE red='{_r0['red']}'") == "Sucursal Demo", "editar la descripción sin quitar la red")
-    check('value="Piso 3, edificio B"' in cli.get("/sucursales").text, "la descripción se ve en el editor y en la tabla")
+    check('value="Piso 3, edificio B"' in cli.get("/configuracion/redes").text, "la descripción se ve en el editor y en la tabla")
     import re as _re3
     _kd = _re3.search(r'Sucursales declaradas.*?<div class="v">(\d+)</div>', _ps.text, _re3.S)
     check(_kd and int(_kd.group(1)) == len(sucursales.nombres(con)), f"contador de sucursales declaradas ({_kd and _kd.group(1)})")

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block titulo %}Configuración{% endblock %}
 {% block contenido %}
-<div class="cab"><div><h1>Configuración</h1><div class="sub">Personalización de la aplicación. Se guarda junto a la base de datos (carpeta DATABASE): no se pierde al actualizar y no se sube a GitHub.</div></div></div>
+{% include "_config_tabs.html" %}
+<div class="cab"><div><h1>{{ 'Accesos' if pagina == 'configuracion' else 'Apariencia' }}</h1><div class="sub">{% if pagina == 'configuracion' %}Quién puede entrar a la aplicación publicada en el servidor y qué puede hacer.{% else %}Personalización visual de la aplicación.{% endif %} Se guarda junto a la base de datos (carpeta DATABASE): no se pierde al actualizar y no se sube a GitHub.</div></div></div>
 {% if ok == 'guardado' %}<div class="toast-ok" id="toast-ok">✔ Logo guardado. Ya se ve en el menú de todas las pantallas.</div>
 {% elif ok == 'quitado' %}<div class="toast-ok" id="toast-ok">✔ Logo quitado: se volvió al ícono original.</div>
 {% elif ok == 'fondo' %}<div class="toast-ok" id="toast-ok">✔ Fondo del logo actualizado.</div>
@@ -12,6 +13,7 @@
 {% if aviso %}<div class="toast-ok" style="border-color:var(--adv-tx)">⚠ {{ aviso }}</div>{% endif %}
 <div class="toast-ok toast-error" id="toast-error" {{ '' if error else 'hidden' }}>✘ <span id="error-txt">{{ error }}</span></div>
 
+{% if pagina == 'configuracion' %}
 <div class="tarjeta" style="margin-bottom:16px" id="accesos">
   <h2>Accesos</h2>
   <p class="nota">Quién puede entrar cuando la aplicación está publicada en el servidor, y qué puede hacer. Se cargan <b>grupos de AD</b> (lo recomendado) o <b>usuarios</b> puntuales. Si una persona entra por más de una vía, vale el perfil más alto; si no entra por ninguna, no tiene acceso.</p>
@@ -69,6 +71,9 @@
   </details>
 </div>
 
+{% endif %}
+
+{% if pagina == 'apariencia' %}
 <div class="tarjeta" style="margin-bottom:16px">
   <h2>Logo</h2>
   <p class="nota">Aparece arriba a la izquierda en el menú y en la pestaña del navegador. Formatos: <b>PNG</b> o <b>SVG</b> (mejor con fondo transparente), JPG o WEBP; hasta {{ max_kb }} KB. Se ve mejor un logo horizontal o cuadrado. Para cambiarlo, subí otro: reemplaza al anterior.</p>
@@ -143,7 +148,7 @@
       const r = await fetch('/configuracion/logo', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                    body: JSON.stringify({datos: datos, fondo_claro: fondo.checked})});
       const j = await r.json().catch(() => ({ok: false, error: 'Sin permiso o error del servidor (' + r.status + ').'}));
-      if (j.ok) { location.href = '/configuracion?ok=guardado'; return; }
+      if (j.ok) { location.href = '/configuracion/apariencia?ok=guardado'; return; }
       error(j.error || 'No se pudo guardar.');
     } catch (e) { error('No se pudo conectar con la aplicación.'); }
     guardar.disabled = false; guardar.textContent = 'Guardar logo';
@@ -151,4 +156,5 @@
   const t = document.getElementById('toast-ok'); if (t) setTimeout(() => t.classList.add('fuera'), 6000);
 })();
 </script>
+{% endif %}
 {% endblock %}
